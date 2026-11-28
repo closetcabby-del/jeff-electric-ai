@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { makeAI } from '../lib/ai.js';
+import { matchingPrices } from '../lib/knowledge.js';
+import { makeService } from '../lib/servicem8.js';
+
+test('Responses wire format and image inputs with a simulated provider stream',async()=>{
+  let called;
+  const events=[
+    {type:'response.output_text.delta',delta:'Visible fixture.'},
+    {type:'response.completed',response:{usage:{input_tokens:20,output_tokens:4}}},
+  ].map(item=>'data: '+JSON.stringify(item)+'\r\n\r\n').join('');
+  const ai=makeAI(async(url,options)=>{
+    called={url,body:JSON.parse(options.body),headers:options.headers};
+    const bytes=new TextEncoder().encode(events);
+    return new Response(new ReadableStream({start(controller) {
+      controller.enqueue(bytes.subarray(0,19));
+      controller.enqueue(bytes.subarray(19));
+      controller.close();
+    }}));
+  },{OPENAI_API_KEY:'fixture-only'});
+  const deltas=[];
+  const image='data:image/png;base64,fixture';
+  const result=await ai.stream({model:'gpt-4.1-mini',question:'Look at the light.',history:[],wants:{photos:true},
+    context:{sources:{},missing:[],images:[image]},emit:(type,value)=>deltas.push([type,value.text])});
+  assert.equal(called.url,'https://api.openai.com/v1/responses');
+  assert.equal(called.headers.authorization,'Bearer fixture-only');
+  assert.equal(called.body.store,false);
+  assert.equal(called.body.stream,true);
+  assert.deepEqual(called.body.input[0].content[2],{type:'input_image',image_url:image,detail:'low'});
+  assert.deepEqual(result.usage,{input_tokens:20,output_tokens:4});
+  assert.deepEqual(deltas,[['delta','Visible fixture.']]);
+});
+
+test('ServiceM8 job ownership, communication projection, media host validation and token isolation',async()=>{
+  const job='10000000-0000-4000-8000-000000000001';
+  const other='10000000-0000-4000-8000-000000000002';
+  const staff='20000000-0000-4000-8000-000000000001';
+  const file='30000000-0000-4000-8000-000000000001';
+  const calls=[];
+  const service=makeService(async(input,options)=>{
+    const url=new URL(input);
+    calls.push([url,options.headers]);
+    if (url.host==='media.example.com') return new Response(Buffer.from('89504e470d0a1a0a','hex'),{headers:{'content-type':'image/png'}});
+    const entity=url.pathname.split('/').at(-1).split('.')[0];
+    if (entity===job) return Response.json({uuid:job,generated_job_id:'42',job_description:'Fictional job',active:1});
+    if (entity==='email') return Response.json([
+      {related_object:'job',related_object_uuid:job,message:'One fixture, contact fixture@example.com',direction:'inbound'},
+      {related_object:'job',related_object_uuid:other,message:'Cross-job record'},
+    ]);
+    if (entity==='attachment') return Response.json([
+      {uuid:file,related_object:'job',related_object_uuid:job,file_type:'png',attachment_name:'fixture.png'},
+      {uuid:other,related_object:'job',related_object_uuid:other,file_type:'png',attachment_name:'cross-job.png'},
+    ]);
+    if (entity===file) return new Response(null,{status:302,headers:{location:'https://media.example.com/download'}});
+    return Response.json([]);
+  },{SM8_PERMISSION_VALIDATED:'true',SM8_MEDIA_HOSTS:'media.example.com'});
+  const session={job,staff,oauth:'fictional-oauth'};
+  const current=await service.job(session);
+  const data=await service.context(session,current,{history:true,photos:true});
+  assert.equal(data.images.length,1);
+  assert.match(data.images[0],/^data:image\/png/);
+  assert.equal(data.sources['ServiceM8 emails'].length,1);
+  assert.match(data.sources['ServiceM8 emails'][0].message,/\[email removed\]/);
+  assert.ok(calls.filter(([url])=>url.hostname==='api.servicem8.com').every(([,headers])=>headers['x-impersonate-uuid']===staff));
+  assert.equal(calls.find(([url])=>url.hostname==='media.example.com')[1],undefined);
+});
+
+test('only uniquely approved and relevant price book entries are emitted',()=>{
+  const rows=[
+    ['EX-110','Exterior fixture replacement','fixture','USD',185,'approved'],
+    ['IN-210','Interior fixture inspection','visit','USD',115,'approved'],
+    ['IN-210','Interior fixture inspection','visit','USD',120,'approved'],
+    ['EX-111','Exterior fixture special','fixture','USD',100,'draft'],
+  ];
+  assert.deepEqual(matchingPrices(rows,'Exterior fixture replacement').map(item=>item.amount),['185']);
+  assert.deepEqual(matchingPrices(rows,'IN-210'),[]);
+  assert.deepEqual(matchingPrices(rows,'EX-111'),[]);
+  assert.deepEqual(matchingPrices(rows,'fixture'),[]);
+});
+
+test('native function derives account, staff and job from ServiceM8 and never renders OAuth',async()=>{
+  const {handler}=await import('../addon/index.ts');
+  const staff='20000000-0000-4000-8000-000000000001';
+  const account='20000000-0000-4000-8000-000000000002';
+  const job='20000000-0000-4000-8000-000000000003';
+  const oauth='internal-fixture-oauth';
+  process.env.APP_ORIGIN='https://private-app.example.com';
+  process.env.LAUNCH_SECRET='a'.repeat(50);
+  const previous=globalThis.fetch;
+  const calls=[];
+  globalThis.fetch=async(url,options)=>{
+    calls.push({url:new URL(url),body:JSON.parse(options.body),auth:options.headers.authorization});
+    return Response.json({ticket:'b'.repeat(43)});
+  };
+  try {
+    const launch={eventName:'JEFF_AI_JOB',eventArgs:{jobUUID:job},auth:{accountUUID:account,staffUUID:staff,accessToken:oauth}};
+    const document=(await handler(launch)).eventResponse;
+    assert.deepEqual(calls[0].body,{account,staff,job,oauth});
+    assert.equal(calls[0].url.href,'https://private-app.example.com/api/app?op=launch');
+    assert.match(document,/https:\/\/private-app\.example\.com\/#b{43}/);
+    assert.doesNotMatch(document,/internal-fixture-oauth|a{50}/);
+    assert.equal((await handler({...launch,eventName:'webhook_subscription'})).eventResponse,undefined);
+    assert.doesNotMatch((await handler({...launch,eventArgs:{jobUUID:'<script>'}})).eventResponse,/<script>/);
+    await handler({...launch,eventName:'jeff_ai_company'});
+    assert.equal(calls[1].body.job,null);
+  } finally {
+    globalThis.fetch=previous;
+    delete process.env.APP_ORIGIN;
+    delete process.env.LAUNCH_SECRET;
+  }
+});
+
+test('master price book workbook projects published amounts and refuses custom bids',async()=>{
+  const {publishedWorkbookRows}=await import('../lib/knowledge.js');
+  const header=[];
+  for (const [index,label] of [[0,'ID'],[2,'Service'],[3,'Pricing mode'],[15,'Published price'],[18,'Included scope'],[19,'Exclusions / approval']]) header[index]=label;
+  const fixed=[8,'Fixture','Exterior fixture replacement','Stand-alone'];
+  fixed[14]=75;
+  fixed[15]=185;
+  fixed[18]='Replace an existing exterior fixture';
+  fixed[19]='Confirm access';
+  fixed[23]=135;
+  const custom=[...fixed];
+  custom[0]=9;
+  custom[3]='Custom Quote';
+  const result=publishedWorkbookRows([[],[],[],[],[],header,fixed,custom],'USD');
+  assert.equal(result.length,1);
+  const matches=matchingPrices(result,'Price item 8');
+  assert.equal(matches[0].amount,'185.00');
+  assert.equal(matches[0].row,7);
+  assert.equal(matches[0].unit,'Stand-alone');
+  assert.doesNotMatch(JSON.stringify(matches),/135|75/);
+  assert.deepEqual(matchingPrices(result,'price item 9'),[]);
+  assert.throws(()=>publishedWorkbookRows([[],[],[],[],[],['other']],'USD'));
+});

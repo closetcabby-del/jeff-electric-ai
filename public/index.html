@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Jeff Electric AI</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="bar">
+      <div class="wrap navigation">
+        <button id="back" class="nav-button"><span data-icon="back"></span><span id="back-label">Back</span></button>
+        <div class="utilities">
+          <button id="history" class="icon-button" title="Conversation history" aria-label="Conversation history" disabled><span data-icon="history"></span></button>
+          <button id="new" class="icon-button" title="New conversation" aria-label="New conversation" disabled><span data-icon="new"></span></button>
+          <button id="settings" class="icon-button" title="Settings" aria-label="Settings" disabled><span data-icon="settings"></span></button>
+        </div>
+      </div>
+    </header>
+    <div id="scroll" class="scroll">
+      <section id="chat" class="wrap">
+        <div id="job" class="job" hidden>
+          <p id="job-number"></p>
+          <h1 id="job-title"></h1>
+          <span id="job-status" class="job-status"></span>
+        </div>
+        <section class="intro" aria-label="Jeff Electric AI">
+          <span class="brand" data-icon="sparkles"></span>
+          <h2>Jeff Electric AI</h2>
+          <p id="connection" class="connection" role="status">Connecting to ServiceM8…</p>
+        </section>
+        <div id="welcome" hidden>
+          <p class="welcome bubble" id="welcome-text">I’ve reviewed the available job information. What would you like to do?</p>
+          <div class="quick" id="quick" aria-label="Quick actions"></div>
+        </div>
+        <section id="messages" class="messages" aria-label="Conversation" aria-live="polite"></section>
+        <p id="error" class="notice error" role="alert" hidden></p>
+      </section>
+      <section id="panel" class="wrap panel" hidden aria-label="Assistant settings and history"></section>
+    </div>
+    <footer id="composer-wrap" class="footer">
+      <form id="composer" class="wrap composer">
+        <label for="question" class="sr-only">Message Jeff Electric AI</label>
+        <textarea id="question" rows="1" maxlength="4000" placeholder="Message Jeff Electric AI" disabled></textarea>
+        <button id="send" class="send" type="submit" title="Send message" aria-label="Send message" disabled><span data-icon="send"></span></button>
+      </form>
+    </footer>
+  </main>
+  <dialog id="dialog">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <pre id="preview"></pre>
+      <div class="dialog-actions">
+        <button value="cancel" class="secondary">Cancel</button>
+        <button value="confirm" class="primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

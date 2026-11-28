@@ -1,0 +1,33 @@
+CREATE TABLE IF NOT EXISTS sessions (
+  token text PRIMARY KEY, account text NOT NULL, staff text NOT NULL, job text NOT NULL,
+  oauth text NOT NULL, expires timestamptz NOT NULL, ticket boolean NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id text PRIMARY KEY, account text NOT NULL, staff text NOT NULL, job text NOT NULL,
+  title text NOT NULL, messages text NOT NULL, changed timestamptz NOT NULL DEFAULT now(),
+  revision integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS conversations_owner ON conversations (account,staff,job,changed DESC);
+CREATE TABLE IF NOT EXISTS audit (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account text NOT NULL, staff text NOT NULL,
+  job text NOT NULL, event text NOT NULL, ref text, at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS settings (
+  account text PRIMARY KEY, model text NOT NULL, budget integer NOT NULL CHECK (budget >= 0),
+  readonly boolean NOT NULL DEFAULT true, disabled boolean NOT NULL DEFAULT false,
+  retention integer NOT NULL DEFAULT 30 CHECK (retention BETWEEN 1 AND 90)
+);
+CREATE TABLE IF NOT EXISTS usage (
+  account text NOT NULL, period date NOT NULL, micros bigint NOT NULL, requests integer NOT NULL,
+  input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (account,period)
+);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  account text NOT NULL, staff text NOT NULL, minute_bucket bigint NOT NULL,
+  requests integer NOT NULL, PRIMARY KEY(account,staff,minute_bucket)
+);
+CREATE TABLE IF NOT EXISTS actions (
+  id text PRIMARY KEY, account text NOT NULL, staff text NOT NULL, job text NOT NULL,
+  state text NOT NULL, expires timestamptz NOT NULL, receipt text,
+  fingerprint text NOT NULL, UNIQUE(account,job,fingerprint)
+);

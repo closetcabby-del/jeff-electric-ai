@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { after,before,test } from 'node:test';
+import { chromium,devices } from 'playwright-core';
+import { startDemo } from '../scripts/demo.js';
+
+let demo,browser;
+before(async()=>{
+  demo=await startDemo();
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH==='bundled' ? undefined : process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage'],timeout:10000});
+  await mkdir('test-output',{recursive:true});
+});
+after(async()=>{await browser?.close(); await demo?.close();});
+
+test('desktop chat, quote table, settings, confirmation and history',async()=>{
+  const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+  const page=await context.newPage();
+  const exceptions=[];
+  page.on('pageerror',error=>exceptions.push(error.message));
+  await page.goto(demo.base+'/demo');
+  await page.getByRole('heading',{name:'Replace exterior light fixtures'}).waitFor();
+  assert.equal(await page.locator('#quick button').count(),6);
+  await page.screenshot({path:'test-output/desktop.png'});
+  await page.getByRole('button',{name:'Generate a quote'}).click();
+  assert.match(await page.locator('#question').inputValue(),/draft quote/);
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByRole('table').getByText('USD 185').waitFor();
+  await page.getByRole('button',{name:'Copy',exact:true}).click();
+  await page.getByRole('button',{name:'Copied',exact:true}).waitFor();
+  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Draft quote/);
+  await page.getByRole('button',{name:'Settings'}).click();
+  await page.getByLabel('Read-only mode').uncheck();
+  await page.getByRole('button',{name:'Save settings'}).click();
+  await page.getByText('Settings saved.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Back to chat'}).click();
+  await page.getByRole('button',{name:'Save to job diary'}).click();
+  await page.getByRole('dialog').getByText(/Simulate saving to job 1042/).waitFor();
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert.equal(demo.diary.length,0);
+  await page.getByRole('button',{name:'Save to job diary'}).click();
+  await page.getByRole('button',{name:'Confirm',exact:true}).click();
+  await page.getByText('Saved to the fictional job diary.').waitFor();
+  await page.getByRole('button',{name:'New conversation'}).click();
+  await page.getByRole('button',{name:'Conversation history'}).click();
+  await page.getByRole('button',{name:/Prepare a draft quote/}).click();
+  await page.getByRole('table').getByText('USD 185').waitFor();
+  await page.getByRole('button',{name:'Regenerate'}).click();
+  await page.getByRole('table').getByText('USD 185').waitFor();
+  assert.deepEqual(exceptions,[]);
+  await context.close();
+});
+
+test('iPhone-sized touch viewport, dark mode, quick actions and persistent composer',async()=>{
+  const {defaultBrowserType,...phone}=devices['iPhone 13'];
+  const context=await browser.newContext({...phone,colorScheme:'dark'});
+  const page=await context.newPage();
+  await page.goto(demo.base+'/demo?as=Mayra');
+  await page.getByText('Connected to this job.').waitFor();
+  const geometry=await page.evaluate(()=>{
+    const grid=document.getElementById('quick');
+    const footer=document.querySelector('footer');
+    return {body:document.body.scrollWidth,width:innerWidth,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      footer:footer.getBoundingClientRect().bottom,height:innerHeight,dark:matchMedia('(prefers-color-scheme: dark)').matches};
+  });
+  assert.equal(geometry.columns,2);
+  assert.equal(geometry.width,geometry.body);
+  assert.equal(geometry.height,geometry.footer);
+  assert.equal(geometry.dark,true);
+  await page.screenshot({path:'test-output/iphone-dark.png'});
+  await page.getByRole('button',{name:'Translate message'}).click();
+  await page.locator('#question').fill('Translate buenos días');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByText('Good morning.').waitFor();
+  await page.getByRole('button',{name:'Analyze job photos'}).click();
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByText('Fictional photo example').waitFor();
+  await context.close();
+});
+
+test('standalone request cannot open job information',async()=>{
+  const page=await browser.newPage();
+  await page.goto(demo.base);
+  await page.getByRole('alert').getByText('Open Jeff Electric AI from ServiceM8.').waitFor();
+  assert.equal(await page.locator('#question').isDisabled(),true);
+  assert.equal(await page.locator('#job').isVisible(),false);
+  await page.close();
+});

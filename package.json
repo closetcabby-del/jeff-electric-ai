@@ -1,0 +1,29 @@
+{
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@servicem8/addon-kit": "1.3.1",
+    "esbuild": "0.28.2",
+    "marked": "18.3.0",
+    "playwright-core": "1.65.1"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
+    "mammoth": "1.13.0",
+    "pdf-parse": "2.4.5",
+    "read-excel-file": "9.3.20"
+  },
+  "name": "jeff-electric-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "demo": "npm run build && node scripts/demo.js",
+    "test": "npm run build && node --test test/*.test.js",
+    "test:browser": "npm run build && node --test test/browser.spec.js",
+    "addon:check": "addon-kit deploy --dry-run"
+  }
+}

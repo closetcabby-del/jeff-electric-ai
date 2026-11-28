@@ -1,0 +1,9 @@
+node_modules/
+.env*
+!.env.example
+public/app.js
+public/app.css
+.vercel/
+.sm8/
+*.log
+test-output/

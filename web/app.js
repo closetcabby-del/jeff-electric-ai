@@ -1,0 +1,368 @@
+import { icon } from './icons.js';
+import { renderMarkdown } from './markdown.js';
+
+const byId=id=>document.getElementById(id);
+const node=(tag,text,css)=>{
+  const element=document.createElement(tag);
+  if (text) element.textContent=text;
+  if (css) element.className=css;
+  return element;
+};
+for (const item of document.querySelectorAll('[data-icon]')) item.append(icon(item.dataset.icon));
+const quickActions=[
+  ['quote','Generate a quote','Prepare a draft quote for this job using verified master price book entries.'],
+  ['photos','Analyze job photos','Review the available job photos and describe visible observations and what needs on-site verification.'],
+  ['readiness','Check job readiness','Check job readiness and list outstanding tasks, blockers and missing details.'],
+  ['reply','Draft customer response','Draft a customer response based on the latest job communications.'],
+  ['summary','Summarize job','Summarize this job, communications, schedule and key next steps.'],
+  ['translate','Translate message','Translate this between English and Spanish: '],
+];
+const input=byId('question');
+const messages=byId('messages');
+const scroll=byId('scroll');
+const panel=byId('panel');
+const dialog=byId('dialog');
+let token, current, selectedAction, busy=false, loaded=false, job, simulated=false, showPanel=false;
+
+function error(message='') {
+  byId('error').textContent=message;
+  byId('error').hidden=!message;
+}
+function button(text,css,click,symbol) {
+  const element=node('button',null,css);
+  element.type='button';
+  if (symbol) element.append(icon(symbol));
+  element.append(document.createTextNode(text));
+  element.addEventListener('click',click);
+  return element;
+}
+async function api(op,data={},auth=token) {
+  const response=await fetch('/api/app?op='+op,{method:'POST',headers:{
+    'content-type':'application/json',...(auth?{authorization:'Bearer '+auth}:{}),
+  },body:JSON.stringify(data)});
+  if (!response.ok) {
+    const failure=await response.json().catch(()=>({}));
+    throw new Error(failure.error || 'The assistant is temporarily unavailable.');
+  }
+  return op==='chat' ? response : response.json();
+}
+function sync() {
+  input.disabled=!loaded || busy;
+  byId('send').disabled=input.disabled || !input.value.trim();
+  byId('new').disabled=!loaded || busy;
+  byId('history').disabled=!loaded || busy;
+  byId('settings').disabled=!token || busy;
+  byId('quick').querySelectorAll('button').forEach(element=>element.disabled=busy);
+}
+function navigate(target) {
+  showPanel=target;
+  panel.hidden=!target;
+  byId('chat').hidden=!!target;
+  byId('composer-wrap').hidden=!!target;
+  byId('back-label').textContent=target?'Back to chat':job?'Back to job':'Back';
+  scroll.scrollTop=0;
+}
+function viewMessage(item,index,last) {
+  const row=node('article',null,'message '+item.role);
+  const bubble=node('div',null,'bubble');
+  bubble.setAttribute('aria-label',item.role==='assistant'?'Jeff Electric AI':'You');
+  if (item.role==='assistant') {
+    bubble.classList.add('markdown');
+    renderMarkdown(bubble,item.content);
+    if (item.citations?.length) {
+      const sources=node('ul',null,'citations');
+      for (const source of item.citations) {
+        if (!/^https:\/\/(?:docs\.google\.com\/document\/d\/[\w-]+\/edit|drive\.google\.com\/file\/d\/[\w-]+\/view)$/.test(source.url)) continue;
+        const entry=node('li');
+        const link=node('a',source.label);
+        Object.assign(link,{href:source.url,target:'_blank',rel:'noopener noreferrer'});
+        entry.append(link);
+        if (source.modified) entry.append(document.createTextNode(' · updated '+source.modified.slice(0,10)));
+        sources.append(entry);
+      }
+      if (sources.childElementCount) bubble.append(sources);
+    }
+    const tools=node('div',null,'message-tools');
+    tools.append(button('Copy','message-tool',async event=>{
+      try {
+        const target=event.currentTarget;
+        await navigator.clipboard.writeText(item.content);
+        target.textContent='Copied';
+      } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
+    },'copy'));
+    if (last) tools.append(button('Regenerate','message-tool',()=>send(true),'repeat'));
+    if (job) tools.append(button('Save to job diary','message-tool',()=>saveDiary(index),'diary'));
+    row.append(bubble,tools);
+  } else row.append(bubble), bubble.textContent=item.content;
+  return row;
+}
+function render() {
+  const list=current?.messages ?? [];
+  messages.replaceChildren(...list.map((item,index)=>viewMessage(item,index,index===list.length-1)));
+}
+function confirm(title,preview) {
+  byId('dialog-title').textContent=title;
+  byId('preview').textContent=preview;
+  dialog.returnValue='cancel';
+  dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true}));
+}
+async function withBusy(task) {
+  if (busy) return;
+  busy=true;
+  sync();
+  error();
+  try { await task(); }
+  catch (failure) { error(failure.message); }
+  finally { busy=false; sync(); }
+}
+async function saveDiary(message) {
+  return withBusy(async()=>{
+    const id=current.id;
+    const proposed=await api('propose',{id,message});
+    const title=(proposed.demo?'Simulate saving to job ':'Save to job ')+proposed.job+' diary?';
+    if (!await confirm(title,proposed.content)) return;
+    await api('commit',{id,message,proposal:proposed.proposal,confirmed:true});
+    const notice=node('p',proposed.demo?'Saved to the fictional job diary.':'Saved to the ServiceM8 job diary.','notice');
+    notice.setAttribute('role','status');
+    messages.append(notice);
+    scroll.scrollTop=scroll.scrollHeight;
+  });
+}
+async function send(regenerate=false) {
+  if (!loaded || busy) return;
+  const question=input.value.trim();
+  if (!regenerate && !question) return;
+  return withBusy(async()=>{
+    const prior=current;
+    let partial='';
+    if (regenerate) messages.lastElementChild?.remove();
+    else {
+      messages.append(viewMessage({role:'user',content:question}));
+      input.value='';
+    }
+    const thinking=node('div','Working on your request…','bubble markdown');
+    const loading=node('article',null,'message assistant');
+    loading.append(thinking);
+    messages.append(loading);
+    scroll.scrollTop=scroll.scrollHeight;
+    try {
+      const response=await api('chat',{id:prior?.id,question,action:selectedAction,regenerate});
+      const reader=response.body.getReader();
+      const decoder=new TextDecoder();
+      let buffer='', completed=false;
+      try {
+        for (;;) {
+          const chunk=await reader.read();
+          if (chunk.done) break;
+          buffer+=decoder.decode(chunk.value,{stream:true});
+          let boundary;
+          while ((boundary=buffer.indexOf('\n\n'))!==-1) {
+            const frame=buffer.slice(0,boundary);
+            buffer=buffer.slice(boundary+2);
+            if (!frame.startsWith('data: ')) continue;
+            const event=JSON.parse(frame.slice(6));
+            if (event.type==='error') throw new Error(event.message);
+            if (event.type==='complete') {
+              current=event.conversation;
+              completed=true;
+            }
+            if (event.type==='delta') {
+              const atBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight < 120;
+              partial+=event.text;
+              thinking.replaceChildren();
+              renderMarkdown(thinking,partial);
+              if (atBottom) scroll.scrollTop=scroll.scrollHeight;
+            }
+          }
+        }
+      } finally { reader.releaseLock(); }
+      if (!completed) throw new Error('The response was interrupted. Try again.');
+      selectedAction=undefined;
+      render();
+      scroll.scrollTop=scroll.scrollHeight;
+    } catch (failure) {
+      current=prior;
+      render();
+      if (!regenerate) input.value=question;
+      scroll.scrollTop=scroll.scrollHeight;
+      throw failure;
+    }
+  });
+}
+function showActions() {
+  byId('quick').replaceChildren(...quickActions.filter(([key])=>job || key==='translate').map(([key,label,prompt])=>{
+    const item=button('','',()=>{
+      input.value=prompt;
+      selectedAction=key;
+      input.focus();
+      input.setSelectionRange(prompt.length,prompt.length);
+      sync();
+    });
+    const symbol=node('span',null,'action-icon');
+    symbol.append(icon(key));
+    item.replaceChildren(symbol,node('span',label));
+    return item;
+  }));
+}
+function sectionTitle(text) {
+  panel.replaceChildren(node('h2',text));
+  navigate(true);
+}
+function panelMessage(message,alert=false) {
+  const notice=node('p',message,'notice'+(alert?' error':''));
+  notice.setAttribute('role',alert?'alert':'status');
+  panel.append(notice);
+}
+async function history() {
+  sectionTitle('Conversation history');
+  try {
+    const list=await api('history');
+    if (!showPanel || panel.firstChild?.textContent!=='Conversation history') return;
+    if (!list.length) panelMessage('No conversations yet.');
+    for (const entry of list) {
+      const row=node('div',null,'history-row');
+      row.append(button(entry.title,'secondary',async()=>{
+        try {
+          current=await api('read',{id:entry.id});
+          render();
+          navigate(false);
+        } catch (failure) { panelMessage(failure.message,true); }
+      }),button('Delete','secondary',async()=>{
+        if (!await confirm('Delete this conversation?',entry.title)) return;
+        try {
+          await api('remove',{id:entry.id});
+          if (current?.id===entry.id) { current=undefined; render(); }
+          await history();
+        } catch (failure) { panelMessage(failure.message,true); }
+      }));
+      panel.append(row);
+    }
+  } catch (failure) { panelMessage(failure.message,true); }
+}
+async function showSettings() {
+  sectionTitle('Settings');
+  try {
+    const data=await api('settings');
+    if (!showPanel || panel.firstChild?.textContent!=='Settings') return;
+    const form=node('form');
+    const select=node('select');
+    data.models.forEach(model=>{const option=node('option',model); option.value=model; select.append(option);});
+    select.value=data.settings.model;
+    const field=(label,control)=>{
+      const wrapper=node('label',label+' ');
+      wrapper.append(control);
+      form.append(wrapper);
+    };
+    const number=(value,min,max,step)=>{
+      const field=node('input');
+      Object.assign(field,{type:'number',value,min,max,step,required:true});
+      return field;
+    };
+    const toggle=checked=>Object.assign(node('input'),{type:'checkbox',checked});
+    const budget=number(data.settings.budget/1000000,0,100,.01);
+    const retention=number(data.settings.retention,1,90,1);
+    const readonly=toggle(data.settings.readonly);
+    const disabled=toggle(data.settings.disabled);
+    field('AI model',select);
+    field('Monthly AI spending limit (USD)',budget);
+    field('Conversation retention (days)',retention);
+    field('Read-only mode',readonly);
+    field('Emergency disable',disabled);
+    form.append(Object.assign(node('button','Save settings','primary'),{type:'submit'}));
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const submit=form.querySelector('button');
+      submit.disabled=true;
+      try {
+        await api('saveSettings',{model:select.value,budget:Math.round(budget.valueAsNumber*1000000),retention:retention.valueAsNumber,readonly:readonly.checked,disabled:disabled.checked});
+        await bootstrap();
+        await showSettings();
+        panelMessage('Settings saved.');
+      } catch (failure) { panelMessage(failure.message,true); }
+      finally { submit.disabled=false; }
+    });
+    panel.append(form,node('h3','Leadership membership'),node('p',data.leaders.join(', ')),
+      node('h3','Integrations'),
+      node('p',data.demo?'Fictional testing environment':data.servicePermissionValidated?'ServiceM8 permission review recorded':'ServiceM8 permission review pending'),
+      node('p',data.openai?'OpenAI configured':'OpenAI setup pending'),
+      node('p',data.writeApproved?'Diary write approval configured':'Diary writes awaiting release approval'),
+      node('h3','Company knowledge'),
+      node('p',data.knowledge.priceBook?'Master price book configured':'Master price book setup pending'));
+    if (data.knowledge.documents?.length) panel.append(node('p',data.knowledge.documents.join(', ')));
+    panel.append(node('h3','AI usage this month'),
+      node('p',data.usage.requests+' requests · '+data.usage.input_tokens+' input tokens · '+data.usage.output_tokens+' output tokens · $'+(Number(data.usage.micros)/1e6).toFixed(4)+' estimated or reserved'),
+      node('h3','Audit log'));
+    for (const entry of data.audit) {
+      panel.append(node('p',new Date(entry.at).toLocaleString()+' · '+entry.staff+' · '+entry.event.replaceAll('_',' ')+(entry.ref?' · '+entry.ref:'')));
+    }
+  } catch (failure) { panelMessage(failure.message,true); }
+}
+async function bootstrap() {
+  loaded=false;
+  try {
+    const data=await api('bootstrap');
+    job=data.job;
+    simulated=data.demo;
+    byId('job').hidden=!job;
+    if (job) {
+      byId('job-number').textContent='Job #'+job.number;
+      byId('job-title').textContent=job.title;
+      byId('job-status').textContent=job.status;
+    }
+    byId('connection').textContent=job?'Connected to this job.':'Connected to company knowledge.';
+    byId('connection').classList.add('connected');
+    byId('welcome-text').textContent=job?'I’ve reviewed the available job information. What would you like to do?':'What would you like to look up or draft?';
+    byId('welcome').hidden=false;
+    showActions();
+    loaded=true;
+    error();
+  } catch (failure) {
+    byId('connection').textContent='Connection unavailable';
+    byId('connection').classList.remove('connected');
+    byId('welcome').hidden=true;
+    byId('job').hidden=true;
+    messages.replaceChildren();
+    error(failure.message);
+  }
+  if (!showPanel) navigate(false);
+  sync();
+}
+async function start() {
+  const ticket=location.hash.slice(1);
+  window.history.replaceState(null,'',location.pathname);
+  try {
+    if (!ticket) throw new Error('Open Jeff Electric AI from ServiceM8.');
+    ({token}=await api('exchange',{ticket}));
+    await bootstrap();
+  } catch (failure) {
+    byId('connection').textContent='Connection unavailable';
+    error(failure.message);
+  }
+}
+byId('composer').addEventListener('submit',event=>{event.preventDefault();send();});
+input.addEventListener('input',sync);
+input.addEventListener('keydown',event=>{
+  if (event.key==='Enter' && !event.shiftKey && !event.isComposing && !navigator.maxTouchPoints) {
+    event.preventDefault();
+    send();
+  }
+});
+byId('new').addEventListener('click',()=>{
+  current=undefined;
+  selectedAction=undefined;
+  input.value='';
+  error();
+  render();
+  navigate(false);
+  sync();
+  input.focus();
+});
+byId('back').addEventListener('click',()=>{
+  if (showPanel) navigate(false);
+  else if (window.parent!==window) window.parent.postMessage('jeff-ai-back','*');
+  else if (!simulated) location.assign('https://go.servicem8.com/app/launch');
+});
+byId('history').addEventListener('click',history);
+byId('settings').addEventListener('click',showSettings);
+start();
