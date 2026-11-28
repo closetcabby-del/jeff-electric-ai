@@ -24,6 +24,7 @@
     "demo": "npm run build && node scripts/demo.js",
     "test": "npm run build && node --test test/*.test.js",
     "test:browser": "npm run build && node --test test/browser.spec.js",
-    "addon:check": "addon-kit deploy --dry-run"
+    "addon:check": "addon-kit deploy --dry-run",
+    "staging:preflight": "node scripts/preflight.js"
   }
 }
