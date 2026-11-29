@@ -13,7 +13,13 @@ export default async function handler(req,res) {
       const sql=neon(env.DATABASE_URL);
       app=makeApp({
         store:makeStore((query,params)=>sql.query(query,params),env.ENCRYPTION_KEY),
-        service:makeService(fetch,env),knowledge:makeKnowledge(fetch,env),ai:makeAI(fetch,env),env,
+        service:makeService(fetch,env),ai:makeAI(fetch,env),env,
+        knowledge:makeKnowledge(fetch,env,async()=> {
+          const [catalog]=await sql.query(
+            "SELECT drive_file_id, checked_at, published_rows FROM price_book_catalog WHERE account=$1 AND checked_at >= now() - interval '72 hours'",
+            [env.SM8_ACCOUNT_UUID.toLowerCase()]);
+          return catalog;
+        }),
       });
     }
     await app(req,res);
