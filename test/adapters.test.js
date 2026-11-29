@@ -160,16 +160,30 @@ test('a private workbook copy supplies the base fan price and a separate conditi
   }
 });
 
-test('published quote terms are rendered from the book and preserve non-monetary dimensions',async()=>{
+test('compact estimates show base and conditional prices first and preserve the published terms',async()=>{
+  const {quoteSummary,quoteDetails,savedQuoteView}=await import('../lib/quotes.js');
+  const base={sku:'8',name:'Ceiling fan replacement — first',unit:'Stand-alone',scope:'Install the supplied 52-inch fan on a fan-rated box.',exclusions:'Controls are additional.',row:14,currency:'USD',amount:'395.00'};
+  const addon={sku:'53',name:'Fan-rated box correction — same-visit add-on',unit:'Same-Visit Add-On',row:59,currency:'USD',amount:'400.00'};
+  const rows=[addon,base];
+  const summary=quoteSummary(rows);
+  assert.match(summary,/^\*\*\$395/);
+  assert.match(summary,/\+\$400 if needed on the same visit/);
+  assert.match(summary,/52-inch/);
+  assert.doesNotMatch(summary,/\?|\||SKU/);
+  assert.match(quoteDetails(rows,'Price Book',[]),/Controls are additional/);
+  const old={content:'**Draft quote**\n\nConfirm five things?\n\n**Verified reference prices**\n\n| SKU | Item | Unit | Unit price | Range row |\n| --- | --- | --- | --- | --- |\n| 8 | Ceiling fan replacement — first | Stand-alone | USD 395.00 | 14 |\n| 53 | Fan-rated box correction | Conditional same-visit add-on | USD 400.00 | 59 |'};
+  const saved=savedQuoteView(old);
+  assert.match(saved.content,/^\*\*\$395/);
+  assert.doesNotMatch(saved.content,/Confirm five/);
+  assert.equal(saved.quoteDetails,old.content);
+});
+
+test('an unmatched quick estimate asks at most one question',async()=>{
   const {route}=await import('../lib/ai.js');
-  const output='Remote setup and disposal are included.\n- Is haul-away required for the one 52-inch fan?\n- Can the existing box be verified?';
+  const output='Which fixture is being replaced? What model?\nWhat is the address?';
   const body=[{type:'response.output_text.delta',delta:output},{type:'response.completed',response:{usage:{input_tokens:40,output_tokens:15}}}]
     .map(event=>'data: '+JSON.stringify(event)+'\n\n').join('');
   const ai=makeAI(async()=>new Response(body),{OPENAI_API_KEY:'fixture-only'});
-  const source={entries:[{name:'Fan replacement',unit:'Stand-alone',scope:'Install a supplied fan on an existing fan-rated box.',exclusions:'Controls are additional.'}]};
-  const {content}=await ai.stream({model:'gpt-4.1-mini',question:'Draft an estimate',history:[],context:{sources:{'Google Drive master price book':source},missing:[],images:[]},wants:route('Draft an estimate'),emit(){}});
-  assert.match(content,/Install a supplied fan/);
-  assert.match(content,/Controls are additional/);
-  assert.match(content,/one 52-inch fan\?/);
-  assert.doesNotMatch(content,/disposal are included|use verified price below/);
+  const {content}=await ai.stream({model:'gpt-4.1-mini',question:'Draft an estimate',history:[],context:{sources:{},missing:[],images:[]},wants:route('Draft an estimate'),emit(){}});
+  assert.equal(content,'Which fixture is being replaced?');
 });
