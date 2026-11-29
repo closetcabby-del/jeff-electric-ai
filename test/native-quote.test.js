@@ -24,7 +24,7 @@ test('lighting follow-ups use price verification and model-generated dollar amou
 test('verified native quote saves a PDF once, excludes unselected extras and rejects stale or invented prices',async t=>{
   const runtime=await fictionalRuntime();t.after(()=>runtime.db.close());
   const s={account,staff:leaders.AdminOne,job:jobs[1],oauth:'fixture'};
-  const base={sku:'8',name:'Fan replacement',unit:'Stand-alone',amount:'395',currency:'USD'};
+  const base={sku:'8',name:'Fan replacement — first',unit:'Stand-alone',amount:'395',currency:'USD'};
   const extra={sku:'53',name:'Fan box',unit:'Same-Visit Add-On',amount:'400',currency:'USD'};
   const current=await runtime.store.save(s,null,'Fan',[{role:'assistant',content:'Fresh estimate',quoteItems:[base,extra]}]);
   const job={status:'Quote',uuid:s.job};
@@ -36,7 +36,13 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
       produced++;return new Response('%PDF-1.4 example');
     }
     if (url.includes('jobmaterial.json')) {
-      if (opt.method==='POST') {bill.push(JSON.parse(opt.body));return Response.json({errorCode:0});}
+      if (opt.method==='POST') {
+        const line=JSON.parse(opt.body);
+        assert.equal(line.displayed_amount,line.price);
+        assert.equal(line.displayed_amount_is_tax_inclusive,'0');
+        bill.push({...line,name:line.name.replaceAll('—','--')});
+        return Response.json({errorCode:0});
+      }
       return Response.json(bill);
     }
     return Response.json(job);
@@ -55,6 +61,7 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
   assert.ok(submitted.some(r=>r.status==='fulfilled' && r.value.created));
   assert.equal((await create()).already,true);
   assert.equal(bill.length,1);assert.equal(bill[0].price,'395.00');assert.equal(produced,1);
-  await assert.rejects(create({lines:[{sku:'8',quantity:3}]}),/different billing details/);
+  bill[0].price='390.00';
+  await assert.rejects(create(),/different billing details/);
   await assert.rejects(nativeQuote('quoteReview',{...args,data,knowledge:{read:async()=>({prices:[{...base,amount:'400'},extra]})}}),/changed/);
 });

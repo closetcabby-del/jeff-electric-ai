@@ -1,4 +1,4 @@
-import { savedQuoteView } from '../lib/quotes.js';
+import { billingNameKey, savedQuoteView } from '../lib/quotes.js';
 import { icon } from './icons.js';
 import { renderMarkdown } from './markdown.js';
 
@@ -157,25 +157,29 @@ async function quoteReview(message) {
       return {item,selected,quantity};
     });
     const submit=Object.assign(node('button','Create quote','primary'),{type:'submit'});
+    const feedback=node('p','','notice error');
+    feedback.setAttribute('role','alert');
+    feedback.hidden=true;
     const subtotal=node('p');
     subtotal.setAttribute('role','status');
     function updateSubtotal() {
       let sum=review.existing.reduce((total,line)=>total+line.quantity*line.amount,0);
       for (const {item,selected,quantity} of entries) {
-        if (selected.checked && !review.existing.some(line=>line.name.trim().toLowerCase()===item.name.trim().toLowerCase()))
+        if (selected.checked && !review.existing.some(line=>billingNameKey(line.name)===billingNameKey(item.name)))
           sum+=quantity.valueAsNumber*item.amount;
       }
       subtotal.textContent=Number.isFinite(sum)?'Subtotal before tax: '+dollars(sum):'Enter a quantity.';
     }
     form.addEventListener('input',updateSubtotal);
     updateSubtotal();
-    form.append(subtotal,submit);
+    form.append(subtotal,submit,feedback);
     panel.append(form);
     form.addEventListener('submit',event=>{
       event.preventDefault();
       if (busy || submit.disabled) return;
       const lines=entries.filter(x=>x.selected.checked).map(x=>({sku:x.item.sku,quantity:x.quantity.valueAsNumber}));
-      if (!lines.length) { panelMessage('Select at least one item.',true); return; }
+      feedback.hidden=true;
+      if (!lines.length) { feedback.textContent='Select at least one item.';feedback.hidden=false;return; }
       return withBusy(async()=>{
         submit.disabled=true;
         try {
@@ -187,7 +191,7 @@ async function quoteReview(message) {
           link.href=ios?'com.servicem8://job/'+result.job+'/diary':'https://go.servicem8.com/openjob/'+result.job;
           link.target='_blank'; link.rel='noopener noreferrer';
           panel.append(link,node('p','Open the quote in the diary, check the total and recipient, then choose Email or SMS and tap Send.'));
-        } catch (failure) { submit.disabled=false;panelMessage(failure.message,true); }
+        } catch (failure) { submit.disabled=false;feedback.textContent=failure.message;feedback.hidden=false; }
       });
     });
   });
