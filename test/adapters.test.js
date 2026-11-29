@@ -134,3 +134,33 @@ test('master price book workbook projects published amounts and refuses custom b
   assert.deepEqual(matchingPrices(result,'price item 9'),[]);
   assert.throws(()=>publishedWorkbookRows([[],[],[],[],[],['other']],'USD'));
 });
+
+test('native launch distinguishes protection, denied leadership and incomplete setup',async()=>{
+  const {handler}=await import('../addon/index.ts');
+  const identity='20000000-0000-4000-8000-000000000001';
+  const event={eventName:'jeff_ai_company',auth:{accountUUID:identity,staffUUID:identity,accessToken:'fixture-token'}};
+  const previous=globalThis.fetch;
+  process.env.APP_ORIGIN='https://private-app.example.com';
+  process.env.LAUNCH_SECRET='a'.repeat(50);
+
+  try {
+    for (const [status,body,expected] of [
+      [401,{error:{message:'Protected deployment'}},/requires separate sign-in/],
+      [403,{error:'Access denied.',code:'leadership_required'},/authorized leadership accounts/],
+      [403,{error:'Access denied.'},/did not authorize this ServiceM8 launch/],
+      [503,{error:'sensitive implementation detail'},/setup is incomplete/],
+    ]) {
+      globalThis.fetch=async()=>Response.json(body,{status});
+      const html=(await handler(event)).eventResponse;
+      assert.match(html,expected);
+      assert.doesNotMatch(html,/fixture-token|sensitive implementation detail|<iframe/);
+    }
+    process.env.APP_ORIGIN='https://private-app.example.com/incorrect';
+    globalThis.fetch=async()=>assert.fail('Incomplete configuration must not call the backend');
+    assert.match((await handler(event)).eventResponse,/launch settings are incomplete/);
+  } finally {
+    globalThis.fetch=previous;
+    delete process.env.APP_ORIGIN;
+    delete process.env.LAUNCH_SECRET;
+  }
+});

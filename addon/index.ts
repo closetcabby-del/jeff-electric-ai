@@ -10,6 +10,16 @@ const page = (content: string) => ({ eventResponse: `<!doctype html><html lang="
 <meta name="referrer" content="no-referrer"><title>Jeff Electric AI</title>
 </head><body style="margin:0;font:16px system-ui">${content}</body></html>` });
 
+const notice = (message: string) => page(`<p role="alert" style="padding:24px">${message}</p>`);
+
+function getBackendOrigin(value: string | undefined) {
+  try {
+    const url = new URL(value ?? '');
+    if (url.protocol === 'https:' && url.href === url.origin + '/') return url;
+  } catch {}
+  return undefined;
+}
+
 export async function handler(event: ActionEvent) {
   const action = event.eventName?.toLowerCase();
   if (action !== 'jeff_ai_job' && action !== 'jeff_ai_company') return {};
@@ -17,20 +27,34 @@ export async function handler(event: ActionEvent) {
   const { accountUUID: account, staffUUID: staff, accessToken: oauth } = event.auth ?? {};
   if (!uuid.test(account ?? '') || !uuid.test(staff ?? '') || !oauth ||
       (action === 'jeff_ai_job' && !uuid.test(job ?? ''))) {
-    return page('<p style="padding:24px">Open Jeff Electric AI from an authorized ServiceM8 account or job.</p>');
+    return notice('ServiceM8 did not supply an authorized account or job. Reopen this add-on from ServiceM8.');
+  }
+
+  const url = getBackendOrigin(process.env.APP_ORIGIN);
+  const key = process.env.LAUNCH_SECRET;
+  if (!url || !key || key.length < 43) {
+    return notice('The ServiceM8 add-on launch settings are incomplete. Contact your Jeff Electric administrator.');
   }
 
   try {
-    const url = new URL(process.env.APP_ORIGIN ?? '');
-    if (url.protocol !== 'https:' || url.href !== url.origin + '/') throw new Error();
-    const key = process.env.LAUNCH_SECRET;
-    if (!key || key.length < 43) throw new Error();
     const response = await fetch(new URL('/api/app?op=launch', url), {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(9500),
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ account, staff, job, oauth }),
     });
-    if (response.status === 403) return page('<p style="padding:24px">Jeff Electric AI is available to authorized leadership accounts.</p>');
+    if (response.status === 401) {
+      return notice('The backend requires separate sign-in and refused the ServiceM8 launch. Contact your Jeff Electric administrator.');
+    }
+    if (response.status === 403) {
+      const failure = await response.json().catch(() => null);
+      if (failure?.code === 'leadership_required') {
+        return notice('Jeff Electric AI is available to authorized leadership accounts.');
+      }
+      return notice('The backend did not authorize this ServiceM8 launch. Contact your Jeff Electric administrator.');
+    }
+    if (response.status === 503) {
+      return notice('The Jeff Electric AI backend is unavailable or its setup is incomplete. Contact your Jeff Electric administrator.');
+    }
     if (!response.ok) throw new Error();
     const { ticket } = await response.json();
     if (typeof ticket !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(ticket)) throw new Error();
@@ -46,6 +70,6 @@ window.addEventListener('message', event => {
 });
 </script>`);
   } catch {
-    return page('<p style="padding:24px">Jeff Electric AI is temporarily unavailable. Close this window and try again.</p>');
+    return notice('Jeff Electric AI is temporarily unavailable. Close this window and try again.');
   }
 }

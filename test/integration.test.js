@@ -25,9 +25,13 @@ async function chat(token,question,action,id,regenerate) {
 
 test('private launch, one-time ticket and equal leadership access',async()=>{
   assert.equal((await request('bootstrap')).status,403);
-  assert.equal((await request('launch',payload())).status,403);
+  const unauthenticated=await request('launch',payload());
+  assert.equal(unauthenticated.status,403);
+  assert.equal((await unauthenticated.json()).code,undefined);
   const unknown='10000000-0000-4000-8000-000000000001';
-  assert.equal((await request('launch',payload(unknown),demo.launchSecret)).status,403);
+  const unlisted=await request('launch',payload(unknown),demo.launchSecret);
+  assert.equal(unlisted.status,403);
+  assert.equal((await unlisted.json()).code,'leadership_required');
   assert.equal((await request('launch',{...payload(),account:unknown},demo.launchSecret)).status,403);
   for (const staff of Object.values(leaders)) {
     const token=await signIn(staff);

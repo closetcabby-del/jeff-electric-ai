@@ -29,6 +29,13 @@ sku | name | unit | currency | amount | status
 
 An eligible price has status `approved`, a three-letter currency and a nonnegative amount with up to two decimal places. Exact SKUs take precedence over name matching. Duplicate approved SKUs are rejected. The app displays a unit-price reference and leaves quantities and tax for review. `DRIVE_SOURCES_JSON` is an array of objects with a Drive file `id` and human-readable `label`. Sources can be native Docs, DOCX, text and text-based PDFs. Maximum file size is 2 MB. PDF extraction is limited to the first 30 pages. Only the configured files are fetched. Approve current SOPs, operating procedures and quote or reply templates before granting runtime access.
 
+## Diagnose a ServiceM8 launch failure
+
+- **Backend requires separate sign-in.** Check whether the exact `APP_ORIGIN` hostname is covered by Vercel Deployment Protection. A Vercel-generated `401 Protected deployment` prevents the hosted ServiceM8 function from reaching the app. An authorized Vercel curl request can verify the app behind that layer, but does not establish native ServiceM8 or embedded browser access. Validate both paths before rollout.
+- **Backend did not authorize the launch.** Verify that the latest backend and add-on are on compatible release revisions and that their launch secrets match. Compare secret locations and binding versions without printing their values.
+- **Authorized leadership only.** Compare the ServiceM8 event account and staff UUIDs with the approved account and leadership bindings. Check the denied-launch audit event where available.
+- **Setup is incomplete.** Check backend variable targets for the exact deployment environment, then use the staging preflight. If the UI opens and says the assistant is disabled, check the emergency and ServiceM8 permission gates separately. Keep diary writes disabled during launch testing.
+
 ## Release the diary action
 
 Use an instrumented fictional staging job. Add `publish_diary_items` to a separately approved manifest and authorize the scope with OAuth. Enable `DIARY_WRITE_APPROVED` and turn read-only off only in staging. Confirm the proposed text, actor, job and receipt. Repeat the same confirmation concurrently and verify there is one immutable item. Review a simulated timeout and verify the app blocks retries when the outcome is ambiguous. Request separate approval before enabling this action in production.
