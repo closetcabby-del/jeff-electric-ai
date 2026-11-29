@@ -162,20 +162,31 @@ test('a private workbook copy supplies the base fan price and a separate conditi
 
 test('compact estimates show base and conditional prices first and preserve the published terms',async()=>{
   const {quoteSummary,quoteDetails,savedQuoteView}=await import('../lib/quotes.js');
-  const base={sku:'8',name:'Ceiling fan replacement — first',unit:'Stand-alone',scope:'Install the supplied 52-inch fan on a fan-rated box.',exclusions:'Controls are additional.',row:14,currency:'USD',amount:'395.00'};
-  const addon={sku:'53',name:'Fan-rated box correction — same-visit add-on',unit:'Same-Visit Add-On',row:59,currency:'USD',amount:'400.00'};
+  const base={sku:'8',name:'Ceiling fan replacement — first',unit:'Stand-alone',scope:'Customer-supplied fan on fan-rated box up to 10 ft; assemble, install and test.',exclusions:'Controls are additional.',row:14,currency:'USD',amount:'395.00'};
+  const addon={sku:'53',name:'Fan-rated box correction — same-visit add-on',unit:'Same-Visit Add-On',scope:'Replace or reinforce one accessible box while installing a qualifying fan.',row:59,currency:'USD',amount:'400.00'};
   const rows=[addon,base];
   const summary=quoteSummary(rows);
-  assert.match(summary,/^\*\*\$395/);
-  assert.match(summary,/\+\$400 if needed on the same visit/);
-  assert.match(summary,/52-inch/);
+  assert.match(summary,/^We estimate \*\*\$395\*\* to replace your ceiling fan\./);
+  assert.match(summary,/If we need to reinforce or replace an accessible mounting box.*on the same visit for an extra \*\*\$400\*\*/);
+  assert.match(summary,/fan you provide/);
+  assert.match(summary,/up to 10 feet high/);
+  assert.doesNotMatch(quoteSummary([{...base,scope:'Customer supplies the fan for a 12 ft ceiling.'}]),/10 feet/);
   assert.doesNotMatch(summary,/\?|\||SKU/);
   assert.match(quoteDetails(rows,'Price Book',[]),/Controls are additional/);
   const old={content:'**Draft quote**\n\nConfirm five things?\n\n**Verified reference prices**\n\n| SKU | Item | Unit | Unit price | Range row |\n| --- | --- | --- | --- | --- |\n| 8 | Ceiling fan replacement — first | Stand-alone | USD 395.00 | 14 |\n| 53 | Fan-rated box correction | Conditional same-visit add-on | USD 400.00 | 59 |'};
   const saved=savedQuoteView(old);
-  assert.match(saved.content,/^\*\*\$395/);
+  assert.match(saved.content,/We estimate \*\*\$395\*\* to replace your ceiling fan/);
   assert.doesNotMatch(saved.content,/Confirm five/);
   assert.equal(saved.quoteDetails,old.content);
+  const details=quoteDetails(rows,'Price Book',[]);
+  const compact={content:'**$395** · '+base.name+'\n\n'+base.scope+'\n\n**+$400 if needed on the same visit** · Fan-rated box correction\n\n*Draft unit pricing.*\n\nHere is the explanation you asked for.',quoteDetails:details};
+  assert.equal(savedQuoteView(compact).content,summary+'\n\nHere is the explanation you asked for.');
+  assert.equal(savedQuoteView(compact).quoteDetails,details);
+  assert.equal(savedQuoteView({content:'Unrelated text',quoteDetails:details}).content,'Unrelated text');
+  const custom=quoteSummary([{name:'LED inspection',currency:'CAD',amount:'92.50',unit:'visit'}]);
+  assert.match(custom,/Our estimate for LED inspection is \*\*CAD\s+92.50 per visit\*\*\./);
+  assert.match(quoteSummary([{...base,name:'Standard switch or receptacle replacement — first',amount:'12.75'}]),/We estimate \*\*\$12.75\*\* to replace one standard light switch or outlet/);
+
 });
 
 test('an unmatched quick estimate asks at most one question',async()=>{

@@ -29,7 +29,7 @@ test('desktop chat, one-tap quote, settings, confirmation and history',async()=>
   await details.getByText(/Price-book item EX-110/).waitFor();
   await page.getByRole('button',{name:'Copy',exact:true}).click();
   await page.getByRole('button',{name:'Copied',exact:true}).waitFor();
-  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Draft unit pricing/);
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'We estimate $185 per fixture to replace an outdoor light fixture.');
   await page.getByRole('button',{name:'Settings'}).click();
   const cap=page.getByLabel('Monthly app limit (USD, optional)');
   await cap.fill('');
