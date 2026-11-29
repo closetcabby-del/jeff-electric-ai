@@ -1,3 +1,4 @@
+import { savedQuoteView } from '../lib/quotes.js';
 import { icon } from './icons.js';
 import { renderMarkdown } from './markdown.js';
 
@@ -70,7 +71,18 @@ function viewMessage(item,index,last) {
   bubble.setAttribute('aria-label',item.role==='assistant'?'Jeff Electric AI':'You');
   if (item.role==='assistant') {
     bubble.classList.add('markdown');
+    item=savedQuoteView(item);
     renderMarkdown(bubble,item.content);
+    let sourceArea=bubble;
+    if (item.quoteDetails) {
+      const details=node('details',null,'quote-details');
+      details.append(node('summary','Quote details'));
+      const body=node('div');
+      renderMarkdown(body,item.quoteDetails);
+      details.append(body);
+      bubble.append(details);
+      sourceArea=details;
+    }
     if (item.citations?.length) {
       const sources=node('ul',null,'citations');
       for (const source of item.citations) {
@@ -82,7 +94,7 @@ function viewMessage(item,index,last) {
         if (source.modified) entry.append(document.createTextNode(' · updated '+source.modified.slice(0,10)));
         sources.append(entry);
       }
-      if (sources.childElementCount) bubble.append(sources);
+      if (sources.childElementCount) sourceArea.append(sources);
     }
     const tools=node('div',null,'message-tools');
     tools.append(button('Copy','message-tool',async event=>{
@@ -195,10 +207,15 @@ async function send(regenerate=false) {
 function showActions() {
   byId('quick').replaceChildren(...quickActions.filter(([key])=>job || key==='translate').map(([key,label,prompt])=>{
     const item=button('','',()=>{
-      input.value=prompt;
+      const draft=input.value.trim();
       selectedAction=key;
+      if (key==='quote' && !draft) {
+        input.value=prompt;
+        return send();
+      }
+      if (key!=='quote' || !draft) input.value=prompt;
       input.focus();
-      input.setSelectionRange(prompt.length,prompt.length);
+      input.setSelectionRange(input.value.length,input.value.length);
       sync();
     });
     const symbol=node('span',null,'action-icon');

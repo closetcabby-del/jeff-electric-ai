@@ -52,6 +52,10 @@ svg { display:block; width:20px; height:20px }
 .markdown>*+* { margin-top:10px }
 .markdown ul,.markdown ol { padding-left:21px; margin-bottom:0 }
 .markdown pre,.table-scroll { overflow:auto; max-width:100% }
+.quote-details summary { cursor:pointer; color:var(--muted); padding:6px 0; font-size:.86rem; width:fit-content }
+.quote-details[open] summary { margin-bottom:8px }
+.quote-details>div>*+* { margin-top:8px }
+.quote-details .table-scroll { overflow-wrap:normal }
 .markdown table { border-collapse:collapse; font-size:.9em }
 .markdown td,.markdown th { border:1px solid var(--line); padding:6px 10px; text-align:left }
 .markdown h3,.markdown h4 { font-size:1.02rem }

@@ -12,7 +12,7 @@ before(async()=>{
 });
 after(async()=>{await browser?.close(); await demo?.close();});
 
-test('desktop chat, quote table, settings, confirmation and history',async()=>{
+test('desktop chat, one-tap quote, settings, confirmation and history',async()=>{
   const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
   const page=await context.newPage();
   const exceptions=[];
@@ -22,12 +22,14 @@ test('desktop chat, quote table, settings, confirmation and history',async()=>{
   assert.equal(await page.locator('#quick button').count(),6);
   await page.screenshot({path:'test-output/desktop.png'});
   await page.getByRole('button',{name:'Generate a quote'}).click();
-  assert.match(await page.locator('#question').inputValue(),/draft quote/);
-  await page.getByRole('button',{name:'Send message'}).click();
-  await page.getByRole('table').getByText('USD 185').waitFor();
+  await page.getByText('$185 per fixture',{exact:true}).waitFor();
+  const details=page.locator('.quote-details');
+  assert.equal(await details.getAttribute('open'),null);
+  await details.getByText('Quote details',{exact:true}).click();
+  await details.getByText(/Price-book item EX-110/).waitFor();
   await page.getByRole('button',{name:'Copy',exact:true}).click();
   await page.getByRole('button',{name:'Copied',exact:true}).waitFor();
-  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Draft quote/);
+  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Draft unit pricing/);
   await page.getByRole('button',{name:'Settings'}).click();
   const cap=page.getByLabel('Monthly app limit (USD, optional)');
   await cap.fill('');
@@ -48,9 +50,9 @@ test('desktop chat, quote table, settings, confirmation and history',async()=>{
   await page.getByRole('button',{name:'New conversation'}).click();
   await page.getByRole('button',{name:'Conversation history'}).click();
   await page.getByRole('button',{name:/Prepare a draft quote/}).click();
-  await page.getByRole('table').getByText('USD 185').waitFor();
+  await page.getByText('$185 per fixture',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Regenerate'}).click();
-  await page.getByRole('table').getByText('USD 185').waitFor();
+  await page.getByText('$185 per fixture',{exact:true}).waitFor();
   assert.deepEqual(exceptions,[]);
   await context.close();
 });
@@ -71,6 +73,10 @@ test('iPhone-sized touch viewport, dark mode, quick actions and persistent compo
   assert.equal(geometry.width,geometry.body);
   assert.equal(geometry.height,geometry.footer);
   assert.equal(geometry.dark,true);
+  await page.getByRole('button',{name:'Generate a quote'}).click();
+  await page.getByText('$185 per fixture',{exact:true}).waitFor();
+  assert.equal(await page.locator('.markdown table:visible').count(),0);
+  assert.equal(await page.locator('.quote-details[open]').count(),0);
   await page.screenshot({path:'test-output/iphone-dark.png'});
   await page.getByRole('button',{name:'Translate message'}).click();
   await page.locator('#question').fill('Translate buenos días');

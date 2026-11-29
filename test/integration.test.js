@@ -53,8 +53,8 @@ test('chat, quote, readiness, translation, photo fixture, procedure and session 
   const regen=await chat(token,'',undefined,conversation.id,true);
   assert.equal(regen.at(-1).conversation.revision,1);
   const quote=await chat(token,'Generate quote for EX-110','quote');
-  assert.match(quote.at(-1).conversation.messages[1].content,/USD 185/);
-  assert.doesNotMatch(quote.at(-1).conversation.messages[1].content,/USD 80/);
+  assert.match(quote.at(-1).conversation.messages[1].content,/\$185/);
+  assert.doesNotMatch(quote.at(-1).conversation.messages[1].content,/\$80/);
   const translation=await chat(token,'Translate buenos días','translate');
   assert.match(translation.at(-1).conversation.messages[1].content,/Good morning/);
   const photo=await chat(token,'Analyze job photos','photos');
