@@ -183,14 +183,22 @@ async function quoteReview(message) {
       return withBusy(async()=>{
         submit.disabled=true;
         try {
-          const result=await api('quoteCreate',{id,message,lines,reviewKey:review.reviewKey,confirmed:true});
+          const result=await api('quoteCreate',{id,message,lines,reviewKey:review.reviewKey,confirmed:true,billingHandoff:true});
           sectionTitle('ServiceM8 quote');
-          panelMessage(result.already?'The quote is already in the job diary.':'Your quote is in the job diary.');
-          const link=node('a','Review and send in ServiceM8','primary');
+          const finish=result.billingReady===true && result.created===false;
+          panelMessage(finish?'Your billing items are saved. Open ServiceM8 to finish the quote.':
+            result.already?'The quote is already in the job diary.':'Your quote is in the job diary.');
+          const link=node('a',finish?'Finish quote in ServiceM8':'Review and send in ServiceM8','primary');
           const ios=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-          link.href=ios?'com.servicem8://job/'+result.job+'/diary':'https://go.servicem8.com/openjob/'+result.job;
+          link.href=ios?'com.servicem8://job/'+result.job+(finish?'/billing':'/diary'):'https://go.servicem8.com/openjob/'+result.job;
           link.target='_blank'; link.rel='noopener noreferrer';
-          panel.append(link,node('p','Open the quote in the diary, check the total and recipient, then choose Email or SMS and tap Send.'));
+          panel.append(link,node('p',finish?'In Billing, open Quote and save it to the diary. You can send it when you’re ready.':
+            'Open the quote in the diary, check the total and recipient, then choose Email or SMS and tap Send.'));
+          if (finish && result.reason) {
+            const details=node('details');
+            details.append(node('summary','Why finish in ServiceM8?'),node('p',result.reason));
+            panel.append(details);
+          }
         } catch (failure) { submit.disabled=false;feedback.textContent=failure.message;feedback.hidden=false; }
       });
     });

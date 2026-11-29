@@ -29,10 +29,12 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
   const current=await runtime.store.save(s,null,'Fan',[{role:'assistant',content:'Fresh estimate',quoteItems:[base,extra]}]);
   const job={status:'Quote',uuid:s.job};
   const bill=[];let produced=0;
+  let documentAllowed=false;
   const service=makeService(async(url,opt)=>{
     if (url.includes('platform_produce_document')) {
       assert.deepEqual(JSON.parse(opt.body),{objectType:'Job',objectUUID:s.job,templateType:'Quote',outputFormat:'pdf',storeToDiary:true});
       assert.equal(opt.headers['x-impersonate-uuid'],s.staff);
+      if (!documentAllowed) return Response.json({message:'A document permission is required.'},{status:403});
       produced++;return new Response('%PDF-1.4 example');
     }
     if (url.includes('jobmaterial.json')) {
@@ -57,6 +59,13 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
   await assert.rejects(create({lines:[{sku:'fake',quantity:2}]}),/selected items/);
   await assert.rejects(create({reviewKey:'stale'}),/changed/);
   assert.equal(bill.length,0);
+  await assert.rejects(create(),/billing items are saved/);
+  const handoff=await create({billingHandoff:true});
+  assert.equal(handoff.created,false);
+  assert.equal(handoff.billingReady,true);
+  assert.equal(handoff.job,s.job);
+  assert.equal(bill.length,1);
+  documentAllowed=true;
   const submitted=await Promise.allSettled([create(),create()]);
   assert.ok(submitted.some(r=>r.status==='fulfilled' && r.value.created));
   assert.equal((await create()).already,true);
