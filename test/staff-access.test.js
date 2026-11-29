@@ -85,7 +85,7 @@ test('new active staff can read only the signed job and their own history despit
   assert.equal(response.status,200);
   assert.deepEqual(await response.json(),{
     job:{number:'TEST-1',title:'Fictional lighting',status:'Work Order'},demo:false,chatEnabled:false,
-    chatDisabledReason:'The monthly AI spending limit is $0.',diaryEnabled:false,
+    chatDisabledReason:'The monthly AI spending limit is $0.',diaryEnabled:false,nativeQuoteEnabled:false,
   });
   assert.deepEqual(calls.at(-1),{path:'/api_1.0/job/'+jobs[0]+'.json',staff:newStaff});
   const other=await store.save({account,staff:administrator,job:jobs[0]},null,'Private fixture',[]);

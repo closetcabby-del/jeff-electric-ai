@@ -33,7 +33,7 @@ test('desktop chat, one-tap quote, settings, confirmation and history',async()=>
   await page.getByRole('button',{name:'Settings'}).click();
   const cap=page.getByLabel('Monthly app limit (USD, optional)');
   await cap.fill('');
-  await page.getByLabel('Read-only mode').uncheck();
+  await page.getByLabel('Keep job diary notes read-only').uncheck();
   await page.getByRole('button',{name:'Save settings'}).click();
   await page.getByText('Settings saved.',{exact:true}).waitFor();
   assert.equal(await cap.inputValue(),'');
@@ -117,4 +117,18 @@ test('production-mode job view supports new staff and keeps denied views limited
   assert.equal(await page.locator('#settings').isVisible(),false);
   assert.equal(await page.locator('#question').isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'Conversation history'}).isDisabled(),true);
+});
+
+test('a quote job reviews current prices before creating a native document and leaving Send to staff',async()=>{
+  const page=await browser.newPage();
+  await page.goto(demo.base+'/demo?job=2');
+  await page.getByText('Connected to this job.').waitFor();
+  await page.locator('#question').fill('Quote for SKU EX-110');
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByRole('button',{name:'Create ServiceM8 quote',exact:true}).click();
+  await page.getByText('Subtotal before tax: $185.00',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Create quote',exact:true}).click();
+  await page.getByText('Your quote is in the job diary.',{exact:true}).waitFor();
+  assert.match(await page.getByRole('link',{name:'Review and send in ServiceM8'}).getAttribute('href'),/openjob\//);
+  await page.close();
 });

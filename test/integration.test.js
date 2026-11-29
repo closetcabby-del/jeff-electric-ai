@@ -55,6 +55,11 @@ test('chat, quote, readiness, translation, photo fixture, procedure and session 
   const quote=await chat(token,'Generate quote for EX-110','quote');
   assert.match(quote.at(-1).conversation.messages[1].content,/\$185/);
   assert.doesNotMatch(quote.at(-1).conversation.messages[1].content,/\$80/);
+  const updated=await chat(token,'Could you add two new recessed can lights?',undefined,quote.at(-1).conversation.id);
+  const lighting=updated.at(-1).conversation.messages.at(-1);
+  assert.match(lighting.content,/couldn’t verify a price for 2 recessed lights/);
+  assert.doesNotMatch(lighting.content,/\$360|\$180/);
+  assert.deepEqual(lighting.quoteItems.map(row=>row.sku),['EX-110']);
   const translation=await chat(token,'Translate buenos días','translate');
   assert.match(translation.at(-1).conversation.messages[1].content,/Good morning/);
   const photo=await chat(token,'Analyze job photos','photos');

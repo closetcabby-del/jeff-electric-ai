@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeAI,route } from '../lib/ai.js';
+import { lightCount } from '../lib/knowledge.js';
+import { savedQuoteView } from '../lib/quotes.js';
+import { makeService } from '../lib/servicem8.js';
+import { nativeQuote } from '../lib/native-quote.js';
+import { fictionalRuntime,account,jobs,leaders } from '../scripts/fictional.js';
+
+test('lighting follow-ups use price verification and model-generated dollar amounts never stream through ordinary chat',async()=>{
+  const followup='Add two new recessed can lights';
+  assert.equal(lightCount(followup),2);
+  assert.equal(lightCount('Four-wafer lighting package'),4);
+  assert.equal(route(followup,null,'',true).pricing,true);
+  const answer='An updated draft quote: two can lights cost $360 total ($180 each from the price book).';
+  const stream=[{type:'response.output_text.delta',delta:answer},{type:'response.completed',response:{usage:{input_tokens:20,output_tokens:20}}}].map(e=>'data: '+JSON.stringify(e)+'\n\n').join('');
+  const ai=makeAI(async()=>new Response(stream),{OPENAI_API_KEY:'fictional'});
+  const deltas=[];
+  const {content}=await ai.stream({question:followup,history:[],wants:{},context:{sources:{},images:[],missing:[]},emit:(_,v)=>deltas.push(v.text)});
+  assert.doesNotMatch(content+deltas.join(''),/360|180/);
+  assert.doesNotMatch(savedQuoteView({content:answer}).content,/360|180/);
+});
+
+test('verified native quote saves a PDF once, excludes unselected extras and rejects stale or invented prices',async t=>{
+  const runtime=await fictionalRuntime();t.after(()=>runtime.db.close());
+  const s={account,staff:leaders.AdminOne,job:jobs[1],oauth:'fixture'};
+  const base={sku:'8',name:'Fan replacement',unit:'Stand-alone',amount:'395',currency:'USD'};
+  const extra={sku:'53',name:'Fan box',unit:'Same-Visit Add-On',amount:'400',currency:'USD'};
+  const current=await runtime.store.save(s,null,'Fan',[{role:'assistant',content:'Fresh estimate',quoteItems:[base,extra]}]);
+  const job={status:'Quote',uuid:s.job};
+  const bill=[];let produced=0;
+  const service=makeService(async(url,opt)=>{
+    if (url.includes('platform_produce_document')) {
+      assert.deepEqual(JSON.parse(opt.body),{objectType:'Job',objectUUID:s.job,templateType:'Quote',outputFormat:'pdf',storeToDiary:true});
+      assert.equal(opt.headers['x-impersonate-uuid'],s.staff);
+      produced++;return new Response('%PDF-1.4 example');
+    }
+    if (url.includes('jobmaterial.json')) {
+      if (opt.method==='POST') {bill.push(JSON.parse(opt.body));return Response.json({errorCode:0});}
+      return Response.json(bill);
+    }
+    return Response.json(job);
+  },{SM8_PERMISSION_VALIDATED:'true'});
+  const lines=[{sku:'8',quantity:1}];
+  const data={id:current.id,message:0};
+  const args={s,job,store:runtime.store,retention:30,service,knowledge:{read:async()=>({prices:[base,extra]})}};
+  const review=()=>nativeQuote('quoteReview',{...args,data});
+  const create=async(args2)=>nativeQuote('quoteCreate',{...args,data:{...data,lines,confirmed:true,reviewKey:(await review()).reviewKey,...args2}});
+  const preview=await review();
+  assert.equal(preview.choices.filter(x=>x.extra).length,1);
+  await assert.rejects(create({lines:[{sku:'fake',quantity:2}]}),/selected items/);
+  await assert.rejects(create({reviewKey:'stale'}),/changed/);
+  assert.equal(bill.length,0);
+  const submitted=await Promise.allSettled([create(),create()]);
+  assert.ok(submitted.some(r=>r.status==='fulfilled' && r.value.created));
+  assert.equal((await create()).already,true);
+  assert.equal(bill.length,1);assert.equal(bill[0].price,'395.00');assert.equal(produced,1);
+  await assert.rejects(create({lines:[{sku:'8',quantity:3}]}),/different billing details/);
+  await assert.rejects(nativeQuote('quoteReview',{...args,data,knowledge:{read:async()=>({prices:[{...base,amount:'400'},extra]})}}),/changed/);
+});
