@@ -40,3 +40,5 @@ CREATE TABLE IF NOT EXISTS price_book_catalog (
   checked_at timestamptz NOT NULL,
   published_rows jsonb NOT NULL CHECK (jsonb_typeof(published_rows) = 'array' AND jsonb_array_length(published_rows) BETWEEN 1 AND 2000)
 );
+
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS quote_writes boolean NOT NULL DEFAULT false;

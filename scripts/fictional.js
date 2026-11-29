@@ -22,6 +22,8 @@ export async function fictionalRuntime({demo=true}={}) {
   await store.saveSettings(account,{model:'gpt-4.1-mini',budget:demo?1_000_000:0,readonly:true,disabled:false,retention:30});
   const env={SM8_ACCOUNT_UUID:account,LEADERSHIP_JSON:JSON.stringify(leaders),LAUNCH_SECRET:launchSecret};
   const diary=[];
+  const billing=[];
+  if (demo) await db.query('UPDATE settings SET quote_writes=true WHERE account=$1',[account]);
   const adapter={
     async requireActiveStaff(s) {
       if (!activeStaff.has(s.staff)) throw new AppError(403,'This ServiceM8 staff membership is no longer active.');
@@ -34,6 +36,9 @@ export async function fictionalRuntime({demo=true}={}) {
         : {number:'1043',title:'Inspect workshop lighting',status:'Quote',job_name:'Workshop lighting inspection'};
     },
     view:job=>job,
+    async quoteBill() { return billing.slice().sort((a,b)=>a.uuid.localeCompare(b.uuid)); },
+    async addQuoteLine(s,{uuid,name,quantity,amount}) { billing.push({uuid,name,quantity,amount}); },
+    async produceQuote() { return true; },
     async context(s,job,wants) {
       return {
         sources:{'ServiceM8 job':job,...(wants.history?{'ServiceM8 notes':['Customer requested a weekday visit.']}:{}),

@@ -24,6 +24,7 @@ const scroll=byId('scroll');
 const panel=byId('panel');
 const dialog=byId('dialog');
 let token, current, selectedAction, busy=false, loaded=false, job, simulated=false, showPanel=false;
+let nativeQuoteEnabled=false;
 let canManage=false, chatEnabled=false, diaryEnabled=false;
 
 function error(message='') {
@@ -106,6 +107,8 @@ function viewMessage(item,index,last) {
         target.textContent='Copied';
       } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
     },'copy'));
+    if (nativeQuoteEnabled && item.quoteItems?.length) tools.append(button('Create ServiceM8 quote','secondary',()=>quoteReview(index),'quote'));
+    if (last && job && chatEnabled && !item.quoteItems && (item.quoteDetails || item.needsPriceReview)) tools.append(button('Check current prices','secondary',()=>send(true),'quote'));
     if (last && chatEnabled) tools.append(button('Regenerate','message-tool',()=>send(true),'repeat'));
     if (job && diaryEnabled) tools.append(button('Save to job diary','message-tool',()=>saveDiary(index),'diary'));
     row.append(bubble,tools);
@@ -132,6 +135,65 @@ async function withBusy(task) {
   catch (failure) { error(failure.message); }
   finally { busy=false; sync(); }
 }
+async function quoteReview(message) {
+  return withBusy(async()=>{
+    const id=current.id;
+    const review=await api('quoteReview',{id,message});
+    sectionTitle('Create ServiceM8 quote');
+    panel.append(node('p','Job #'+review.job+'. Select the items to include. ServiceM8 will save the quote to the job diary.'));
+    if (review.notice) panelMessage(review.notice);
+    if (review.existing.length) {
+      panel.append(node('h3','Already on the job'));
+      for (const row of review.existing) panel.append(node('p',row.quantity+' × '+row.name+' at '+dollars(row.amount)));
+    }
+    const form=node('form');
+    const entries=review.choices.map(item=>{
+      const selected=Object.assign(node('input'),{type:'checkbox',checked:!item.extra});
+      const label=node('label');
+      label.append(selected,document.createTextNode(' '+item.name+' · '+dollars(item.amount)+(item.extra?' (optional)':'')));
+      const quantity=Object.assign(node('input'),{type:'number',min:1,max:item.single?1:999,step:1,value:1,readOnly:item.single});
+      quantity.setAttribute('aria-label','Quantity for '+item.name);
+      form.append(label,quantity);
+      return {item,selected,quantity};
+    });
+    const submit=Object.assign(node('button','Create quote','primary'),{type:'submit'});
+    const subtotal=node('p');
+    subtotal.setAttribute('role','status');
+    function updateSubtotal() {
+      let sum=review.existing.reduce((total,line)=>total+line.quantity*line.amount,0);
+      for (const {item,selected,quantity} of entries) {
+        if (selected.checked && !review.existing.some(line=>line.name.trim().toLowerCase()===item.name.trim().toLowerCase()))
+          sum+=quantity.valueAsNumber*item.amount;
+      }
+      subtotal.textContent=Number.isFinite(sum)?'Subtotal before tax: '+dollars(sum):'Enter a quantity.';
+    }
+    form.addEventListener('input',updateSubtotal);
+    updateSubtotal();
+    form.append(subtotal,submit);
+    panel.append(form);
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      if (busy || submit.disabled) return;
+      const lines=entries.filter(x=>x.selected.checked).map(x=>({sku:x.item.sku,quantity:x.quantity.valueAsNumber}));
+      if (!lines.length) { panelMessage('Select at least one item.',true); return; }
+      return withBusy(async()=>{
+        submit.disabled=true;
+        try {
+          const result=await api('quoteCreate',{id,message,lines,reviewKey:review.reviewKey,confirmed:true});
+          sectionTitle('ServiceM8 quote');
+          panelMessage(result.already?'The quote is already in the job diary.':'Your quote is in the job diary.');
+          const link=node('a','Review and send in ServiceM8','primary');
+          const ios=/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+          link.href=ios?'com.servicem8://job/'+result.job+'/diary':'https://go.servicem8.com/openjob/'+result.job;
+          link.target='_blank'; link.rel='noopener noreferrer';
+          panel.append(link,node('p','Open the quote in the diary, check the total and recipient, then choose Email or SMS and tap Send.'));
+        } catch (failure) { submit.disabled=false;panelMessage(failure.message,true); }
+      });
+    });
+  });
+}
+const dollars=amount=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(amount);
+
 async function saveDiary(message) {
   return withBusy(async()=>{
     const id=current.id;
@@ -291,7 +353,7 @@ async function showSettings() {
     field('AI model',select);
     field('Monthly app limit (USD, optional)',budget);
     field('Conversation retention (days)',retention);
-    field('Read-only mode',readonly);
+    field('Keep job diary notes read-only',readonly);
     field('Emergency disable',disabled);
     form.append(Object.assign(node('button','Save settings','primary'),{type:'submit'}));
     form.addEventListener('submit',async event=>{
@@ -328,6 +390,7 @@ async function bootstrap() {
   try {
     const data=await api('bootstrap');
     job=data.job;
+    nativeQuoteEnabled=data.nativeQuoteEnabled;
     simulated=data.demo;
     chatEnabled=data.chatEnabled;
     diaryEnabled=data.diaryEnabled;

@@ -5,7 +5,7 @@
   "version": "1.0",
   "main": "addon/index.ts",
   "oauth": {
-    "scope": "read_jobs read_customers read_staff read_job_notes read_attachments read_email read_sms read_job_materials read_job_payments read_schedule read_job_checklists"
+    "scope": "read_jobs read_customers read_staff read_job_notes read_attachments read_email read_sms read_job_materials manage_job_materials read_job_payments read_schedule read_job_checklists"
   },
   "actions": [
     { "name": "Jeff Electric AI", "type": "online", "entity": "job", "event": "jeff_ai_job", "location": "modal", "iconURL": "https://go.servicem8.com/images/addon-sdk-sample-icon.png" },
