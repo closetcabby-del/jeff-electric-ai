@@ -73,6 +73,7 @@ function viewMessage(item,index,last) {
     bubble.classList.add('markdown');
     item=savedQuoteView(item);
     renderMarkdown(bubble,item.content);
+    const replyBlocks=Array.from(bubble.children);
     let sourceArea=bubble;
     if (item.quoteDetails) {
       const details=node('details',null,'quote-details');
@@ -100,7 +101,8 @@ function viewMessage(item,index,last) {
     tools.append(button('Copy','message-tool',async event=>{
       try {
         const target=event.currentTarget;
-        await navigator.clipboard.writeText(item.content);
+        const text=item.quoteDetails ? replyBlocks.map(block=>block.innerText).join('\n\n') : item.content;
+        await navigator.clipboard.writeText(text);
         target.textContent='Copied';
       } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
     },'copy'));
