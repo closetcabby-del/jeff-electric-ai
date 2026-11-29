@@ -3,14 +3,14 @@
   "slug": "jeff-electric-ai",
   "name": "Jeff Electric AI",
   "iconURL": "https://raw.githubusercontent.com/closetcabby-del/Jeffelectric/cb6dbfe2bc2e08cf7f562619c1def776be4539ae/favicon-512.png",
-  "version": "1.1",
+  "version": "1.2",
   "main": "addon/index.ts",
   "oauth": {
     "scope": "read_jobs read_customers read_staff read_job_notes read_attachments read_email read_sms read_job_materials manage_job_materials read_job_payments read_schedule read_job_checklists"
   },
   "actions": [
     { "name": "Jeff Electric AI", "type": "online", "entity": "job", "event": "jeff_ai_job", "location": "modal", "iconURL": "https://raw.githubusercontent.com/closetcabby-del/Jeffelectric/cb6dbfe2bc2e08cf7f562619c1def776be4539ae/favicon-512.png" },
-    { "name": "Jeff Electric AI", "type": "app", "entity": "job", "event": "jeff_ai_job", "iconURL": "https://raw.githubusercontent.com/closetcabby-del/Jeffelectric/cb6dbfe2bc2e08cf7f562619c1def776be4539ae/favicon-512.png" }
+    { "name": "Jeff Electric AI ⚡", "type": "app", "entity": "job", "event": "jeff_ai_job", "iconURL": "https://raw.githubusercontent.com/closetcabby-del/Jeffelectric/cb6dbfe2bc2e08cf7f562619c1def776be4539ae/favicon-512.png" }
   ],
   "menuItems": [
     { "name": "Jeff Electric AI", "type": "addon", "event": "jeff_ai_company", "iconURL": "https://raw.githubusercontent.com/closetcabby-del/Jeffelectric/cb6dbfe2bc2e08cf7f562619c1def776be4539ae/favicon-512.png" },
