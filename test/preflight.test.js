@@ -13,7 +13,7 @@ function fictionalEnvironment() {
     CRON_SECRET: 'fictional-cron-value-'.repeat(3),
     APP_ORIGIN: 'https://staging.example.com',
     SM8_ACCOUNT_UUID: id(0),
-    LEADERSHIP_JSON: JSON.stringify({Joshua:id(1),Anthony:id(2),Mayra:id(3),Jeff:id(4)}),
+    LEADERSHIP_JSON: JSON.stringify({AdminOne:id(1),AdminTwo:id(2),AdminThree:id(3),AdminFour:id(4)}),
     OPENAI_API_KEY: 'sk-fictional_0123456789',
     GOOGLE_SERVICE_ACCOUNT_EMAIL: 'stage@example-project.iam.gserviceaccount.com',
     GOOGLE_SERVICE_ACCOUNT_KEY: privateKey.export({format:'pem',type:'pkcs8'}).trim().replaceAll('\n','\\n'),
@@ -46,7 +46,7 @@ test('preflight identifies missing wiring, duplicate leaders and enabled writes'
   const issues = checkStaging({
     ...env,
     APP_ORIGIN:'http://staging.example.com',
-    LEADERSHIP_JSON:JSON.stringify({...leaderIds,Jeff:leaderIds.Joshua}),
+    LEADERSHIP_JSON:JSON.stringify({...leaderIds,AdminFour:leaderIds.AdminOne}),
     GOOGLE_SERVICE_ACCOUNT_KEY:'invalid',
     DIARY_WRITE_APPROVED:'true',
   }).filter(check=>!check.pass).map(check=>check.name);

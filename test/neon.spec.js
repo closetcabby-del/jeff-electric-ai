@@ -31,7 +31,7 @@ test('the artifact refuses a database owner, and its configured API still checks
   process.env.DATABASE_URL_UNPOOLED = restricted;
   process.env.ENCRYPTION_KEY = '01'.repeat(32);
   process.env.SM8_ACCOUNT_UUID = '10000000-0000-4000-8000-000000000001';
-  const staff = ['Joshua', 'Anthony', 'Mayra', 'Jeff'].map((name, i) => [name, '20000000-0000-4000-8000-00000000000' + i]);
+  const staff = ['AdminOne', 'AdminTwo', 'AdminThree', 'AdminFour'].map((name, i) => [name, '20000000-0000-4000-8000-00000000000' + i]);
   process.env.LEADERSHIP_JSON = JSON.stringify(Object.fromEntries(staff));
   const denied = await production.fetch(request());
   assert.equal(denied.status, 403);

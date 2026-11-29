@@ -55,7 +55,7 @@ test('iPhone-sized touch viewport, dark mode, quick actions and persistent compo
   const {defaultBrowserType,...phone}=devices['iPhone 13'];
   const context=await browser.newContext({...phone,colorScheme:'dark'});
   const page=await context.newPage();
-  await page.goto(demo.base+'/demo?as=Mayra');
+  await page.goto(demo.base+'/demo?as=AdminThree');
   await page.getByText('Connected to this job.').waitFor();
   const geometry=await page.evaluate(()=>{
     const grid=document.getElementById('quick');
@@ -85,4 +85,26 @@ test('standalone request cannot open job information',async()=>{
   assert.equal(await page.locator('#question').isDisabled(),true);
   assert.equal(await page.locator('#job').isVisible(),false);
   await page.close();
+});
+
+test('production-mode job view supports new staff and keeps denied views limited',async t=>{
+  const runtime=await startDemo(0,{demo:false});
+  t.after(()=>runtime.close());
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  await page.goto(runtime.base+'/demo?as=NewEmployee');
+  await page.getByRole('heading',{name:'Replace exterior light fixtures'}).waitFor();
+  await page.getByText(/AI chat is disabled/).waitFor();
+  assert.equal(await page.locator('#settings').isVisible(),false);
+  assert.equal(await page.locator('#question').isDisabled(),true);
+  await page.getByRole('button',{name:'Conversation history'}).click();
+  await page.getByText('No conversations yet.').waitFor();
+
+  await page.goto(runtime.base+'/demo?as=RestrictedEmployee');
+  await page.getByRole('alert').getByText('ServiceM8 data is unavailable or access was denied.').waitFor();
+  assert.equal(await page.locator('#job').isVisible(),false);
+  assert.equal(await page.locator('#settings').isVisible(),false);
+  assert.equal(await page.locator('#question').isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Conversation history'}).isDisabled(),true);
 });

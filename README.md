@@ -1,6 +1,6 @@
 # Jeff Electric AI
 
-A private, single-assistant ServiceM8 add-on for Jeff Electric leadership. Open it from a job card to work with the current job or use the company-wide menu for internal procedures and drafts.
+A private ServiceM8 add-on for active staff in the configured Jeff Electric account. Open it from a job card to view the current job and your conversation history. Organization settings and audit data require administrator access. Paid AI and diary writes are disabled in this production candidate.
 
 The source includes the official ServiceM8 Addon Kit manifest and native launch function, the responsive chat, a Vercel backend, and a PostgreSQL data store. The OpenAI Responses API and Google Drive adapters are included. Use the fictional cloud demo and test suite to exercise the app independently of those credentials.
 

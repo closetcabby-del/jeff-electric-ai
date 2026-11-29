@@ -2,7 +2,6 @@ import { createPrivateKey } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { isUuid } from '../lib/security.js';
 
-const requiredLeaders = ['Joshua', 'Anthony', 'Mayra', 'Jeff'];
 const fileId = /^[a-zA-Z0-9_-]{12,200}$/;
 
 function isUrl(value, protocols, check = () => true) {
@@ -28,8 +27,9 @@ export function checkStaging(env) {
   const add = (name, pass, detail) => checks.push({name, pass: Boolean(pass), detail});
   const launch = env.LAUNCH_SECRET ?? '';
   const cron = env.CRON_SECRET ?? '';
-  const leaders = json(env.LEADERSHIP_JSON);
-  const ids = requiredLeaders.map(name => leaders?.[name]);
+  const admins = json(env.LEADERSHIP_JSON);
+  const entries = admins && !Array.isArray(admins) && typeof admins === 'object' ? Object.entries(admins) : [];
+  const ids = entries.map(([,id])=>id);
   const documents = json(env.DRIVE_SOURCES_JSON);
   const source = env.PRICE_SOURCE_FORMAT ?? '';
   const workbook = source === 'published-workbook';
@@ -47,9 +47,9 @@ export function checkStaging(env) {
     'Set the HTTPS staging origin with no path, query, or credentials.');
   add('SM8_ACCOUNT_UUID', isUuid(env.SM8_ACCOUNT_UUID),
     'Supply the approved staging ServiceM8 account UUID.');
-  add('LEADERSHIP_JSON', leaders && Object.keys(leaders).length === requiredLeaders.length &&
-    ids.every(isUuid) && new Set(ids.map(id => id.toLowerCase())).size === requiredLeaders.length,
-  'Map Joshua, Anthony, Mayra and Jeff to four distinct staging staff UUIDs.');
+  add('LEADERSHIP_JSON', entries.length>0 && entries.every(([label])=>label.trim()) &&
+    ids.every(isUuid) && new Set(ids.map(id => id.toLowerCase())).size===ids.length,
+  'Map approved organization administrator labels to distinct staging staff UUIDs.');
   add('OPENAI_API_KEY', /^sk-[A-Za-z\d_-]{16,}$/.test(env.OPENAI_API_KEY ?? ''),
     'Bind the approved OpenAI staging project key in the secure environment.');
   add('GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_SERVICE_ACCOUNT_KEY',

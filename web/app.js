@@ -23,6 +23,7 @@ const scroll=byId('scroll');
 const panel=byId('panel');
 const dialog=byId('dialog');
 let token, current, selectedAction, busy=false, loaded=false, job, simulated=false, showPanel=false;
+let canManage=false, chatEnabled=false, diaryEnabled=false;
 
 function error(message='') {
   byId('error').textContent=message;
@@ -47,11 +48,12 @@ async function api(op,data={},auth=token) {
   return op==='chat' ? response : response.json();
 }
 function sync() {
-  input.disabled=!loaded || busy;
+  input.disabled=!loaded || !chatEnabled || busy;
   byId('send').disabled=input.disabled || !input.value.trim();
-  byId('new').disabled=!loaded || busy;
+  byId('new').disabled=!loaded || !chatEnabled || busy;
   byId('history').disabled=!loaded || busy;
-  byId('settings').disabled=!token || busy;
+  byId('settings').hidden=!canManage;
+  byId('settings').disabled=!canManage || busy;
   byId('quick').querySelectorAll('button').forEach(element=>element.disabled=busy);
 }
 function navigate(target) {
@@ -90,8 +92,8 @@ function viewMessage(item,index,last) {
         target.textContent='Copied';
       } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
     },'copy'));
-    if (last) tools.append(button('Regenerate','message-tool',()=>send(true),'repeat'));
-    if (job) tools.append(button('Save to job diary','message-tool',()=>saveDiary(index),'diary'));
+    if (last && chatEnabled) tools.append(button('Regenerate','message-tool',()=>send(true),'repeat'));
+    if (job && diaryEnabled) tools.append(button('Save to job diary','message-tool',()=>saveDiary(index),'diary'));
     row.append(bubble,tools);
   } else row.append(bubble), bubble.textContent=item.content;
   return row;
@@ -130,7 +132,7 @@ async function saveDiary(message) {
   });
 }
 async function send(regenerate=false) {
-  if (!loaded || busy) return;
+  if (!loaded || !chatEnabled || busy) return;
   const question=input.value.trim();
   if (!regenerate && !question) return;
   return withBusy(async()=>{
@@ -241,6 +243,7 @@ async function history() {
   } catch (failure) { panelMessage(failure.message,true); }
 }
 async function showSettings() {
+  if (!canManage) return;
   sectionTitle('Settings');
   try {
     const data=await api('settings');
@@ -261,6 +264,7 @@ async function showSettings() {
     };
     const toggle=checked=>Object.assign(node('input'),{type:'checkbox',checked});
     const budget=number(data.settings.budget/1000000,0,100,.01);
+    budget.disabled=data.spendingLocked;
     const retention=number(data.settings.retention,1,90,1);
     const readonly=toggle(data.settings.readonly);
     const disabled=toggle(data.settings.disabled);
@@ -282,10 +286,10 @@ async function showSettings() {
       } catch (failure) { panelMessage(failure.message,true); }
       finally { submit.disabled=false; }
     });
-    panel.append(form,node('h3','Leadership membership'),node('p',data.leaders.join(', ')),
+    panel.append(form,node('h3','Organization administrators'),node('p',data.administrators.join(', ')),
       node('h3','Integrations'),
       node('p',data.demo?'Fictional testing environment':data.servicePermissionValidated?'ServiceM8 permission review recorded':'ServiceM8 permission review pending'),
-      node('p',data.openai?'OpenAI configured':'OpenAI setup pending'),
+      node('p',data.spendingLocked?'Paid AI is disabled':data.openai?'OpenAI configured':'OpenAI setup pending'),
       node('p',data.writeApproved?'Diary write approval configured':'Diary writes awaiting release approval'),
       node('h3','Company knowledge'),
       node('p',data.knowledge.priceBook?'Master price book configured':'Master price book setup pending'));
@@ -304,20 +308,27 @@ async function bootstrap() {
     const data=await api('bootstrap');
     job=data.job;
     simulated=data.demo;
+    chatEnabled=data.chatEnabled;
+    diaryEnabled=data.diaryEnabled;
     byId('job').hidden=!job;
     if (job) {
       byId('job-number').textContent='Job #'+job.number;
       byId('job-title').textContent=job.title;
       byId('job-status').textContent=job.status;
     }
-    byId('connection').textContent=job?'Connected to this job.':'Connected to company knowledge.';
+    byId('connection').textContent=job?'Connected to this job.':'Connected to ServiceM8.';
     byId('connection').classList.add('connected');
     byId('welcome-text').textContent=job?'I’ve reviewed the available job information. What would you like to do?':'What would you like to look up or draft?';
-    byId('welcome').hidden=false;
-    showActions();
+    byId('welcome').hidden=!chatEnabled;
+    if (chatEnabled) showActions();
+    render();
     loaded=true;
-    error();
+    error(chatEnabled?'':'AI chat is disabled. You can view available job details and your conversation history.');
   } catch (failure) {
+    job=undefined;
+    chatEnabled=false;
+    diaryEnabled=false;
+    current=undefined;
     byId('connection').textContent='Connection unavailable';
     byId('connection').classList.remove('connected');
     byId('welcome').hidden=true;
@@ -333,7 +344,7 @@ async function start() {
   window.history.replaceState(null,'',location.pathname);
   try {
     if (!ticket) throw new Error('Open Jeff Electric AI from ServiceM8.');
-    ({token}=await api('exchange',{ticket}));
+    ({token,canManage}=await api('exchange',{ticket}));
     await bootstrap();
   } catch (failure) {
     byId('connection').textContent='Connection unavailable';

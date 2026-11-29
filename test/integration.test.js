@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { before,after,test } from 'node:test';
 import { startDemo } from '../scripts/demo.js';
-import { account,leaders,jobs } from '../scripts/fictional.js';
+import { account,leaders,jobs,newStaff,blockedStaff } from '../scripts/fictional.js';
 
 let demo;
 before(async()=>{demo=await startDemo();});
 after(async()=>{await demo?.close();});
 const request=(op,body={},token)=>fetch(demo.base+'/api/app?op='+op,{method:'POST',
   headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
-const payload=(staff=leaders.Joshua,job=jobs[0])=>({account,staff,job,oauth:'fictional-access-token'});
+const payload=(staff=leaders.AdminOne,job=jobs[0])=>({account,staff,job,oauth:'fictional-access-token'});
 async function signIn(staff,job) {
   const launch=await request('launch',payload(staff,job),demo.launchSecret);
   assert.equal(launch.status,200);
@@ -23,18 +23,19 @@ async function chat(token,question,action,id,regenerate) {
   return (await response.text()).split('\n\n').filter(Boolean).map(value=>JSON.parse(value.slice(6)));
 }
 
-test('private launch, one-time ticket and equal leadership access',async()=>{
+test('private launch, one-time ticket and administrator access',async()=>{
   assert.equal((await request('bootstrap')).status,403);
   assert.equal((await request('launch',payload())).status,403);
   const unknown='10000000-0000-4000-8000-000000000001';
-  assert.equal((await request('launch',payload(unknown),demo.launchSecret)).status,403);
+  const inactive=await signIn(unknown);
+  assert.equal((await request('bootstrap',{},inactive)).status,403);
   assert.equal((await request('launch',{...payload(),account:unknown},demo.launchSecret)).status,403);
   for (const staff of Object.values(leaders)) {
     const token=await signIn(staff);
     const bootstrap=await (await request('bootstrap',{},token)).json();
     assert.equal(bootstrap.job.number,'1042');
     const settings=await (await request('settings',{},token)).json();
-    assert.equal(settings.leaders.length,4);
+    assert.equal(settings.administrators.length,4);
     assert.equal(settings.settings.readonly,true);
   }
   const launch=await request('launch',payload(),demo.launchSecret);
@@ -44,7 +45,7 @@ test('private launch, one-time ticket and equal leadership access',async()=>{
 });
 
 test('chat, quote, readiness, translation, photo fixture, procedure and session isolation',async()=>{
-  const token=await signIn(leaders.Joshua);
+  const token=await signIn(leaders.AdminOne);
   const result=await chat(token,'Check job readiness','readiness');
   assert.ok(result.some(x=>x.type==='delta'));
   const {conversation}=result.at(-1);
@@ -58,12 +59,12 @@ test('chat, quote, readiness, translation, photo fixture, procedure and session 
   assert.match(translation.at(-1).conversation.messages[1].content,/Good morning/);
   const photo=await chat(token,'Analyze job photos','photos');
   assert.match(photo.at(-1).conversation.messages[1].content,/Fictional photo/);
-  const company=await signIn(leaders.Mayra,null);
+  const company=await signIn(leaders.AdminThree,null);
   assert.equal((await (await request('bootstrap',{},company)).json()).job,null);
   const procedure=await chat(company,'What is our readiness SOP?');
   assert.match(procedure.at(-1).conversation.messages[1].content,/Fictional readiness SOP/);
-  const otherJob=await signIn(leaders.Joshua,jobs[1]);
-  const otherLeader=await signIn(leaders.Anthony);
+  const otherJob=await signIn(leaders.AdminOne,jobs[1]);
+  const otherLeader=await signIn(leaders.AdminTwo);
   for (const other of [otherJob,otherLeader,company]) {
     assert.ok(!(await (await request('history',{},other)).json()).some(entry=>entry.id===conversation.id));
     assert.equal((await request('read',{id:conversation.id},other)).status,404);
@@ -72,7 +73,7 @@ test('chat, quote, readiness, translation, photo fixture, procedure and session 
 });
 
 test('diary approval, explicit confirmation, one commit across concurrent submissions, attribution and audit',async()=>{
-  const token=await signIn(leaders.Anthony);
+  const token=await signIn(leaders.AdminTwo);
   const events=await chat(token,'Summarize the job','summary');
   const {id}=events.at(-1).conversation;
   const target={id,message:1};
@@ -88,15 +89,32 @@ test('diary approval, explicit confirmation, one commit across concurrent submis
   const statuses=await Promise.all(Array.from({length:4},()=>request('commit',{...target,proposal,confirmed:true},token)));
   assert.deepEqual(statuses.map(x=>x.status).sort(),[200,409,409,409]);
   assert.equal(demo.diary.length,1);
-  assert.deepEqual(demo.diary[0],{job:jobs[0],staff:leaders.Anthony,content});
-  const other=await signIn(leaders.Jeff);
+  assert.deepEqual(demo.diary[0],{job:jobs[0],staff:leaders.AdminTwo,content});
+  const other=await signIn(leaders.AdminFour);
   const audit=(await (await request('settings',{},other)).json()).audit;
-  assert.ok(audit.some(x=>x.event==='diary_saved' && x.staff==='Anthony'));
+  assert.ok(audit.some(x=>x.event==='diary_saved' && x.staff==='AdminTwo'));
   assert.equal((await request('propose',target,token)).status,409);
 });
 
+test('new staff can access their job while settings and denied job history stay restricted',async()=>{
+  const staff=await signIn(newStaff);
+  const bootstrap=await request('bootstrap',{job:jobs[1]},staff);
+  assert.equal(bootstrap.status,200);
+  assert.equal((await bootstrap.json()).job.number,'1042');
+  for (const op of ['settings','saveSettings']) {
+    const denied=await request(op,{},staff);
+    assert.equal(denied.status,403);
+    assert.deepEqual(Object.keys(await denied.json()),['error']);
+  }
+  const blocked=await signIn(blockedStaff);
+  const denied=await request('bootstrap',{},blocked);
+  assert.equal(denied.status,403);
+  assert.deepEqual(Object.keys(await denied.json()),['error']);
+  assert.equal((await request('history',{},blocked)).status,403);
+});
+
 test('provider failure, spending cap, emergency disable and credential isolation',async()=>{
-  const token=await signIn(leaders.Jeff);
+  const token=await signIn(leaders.AdminFour);
   const events=await chat(token,'Simulate provider failure');
   assert.equal(events.at(-1).type,'error');
   assert.doesNotMatch(JSON.stringify(events),/fictional provider error|fictional-access-token/);

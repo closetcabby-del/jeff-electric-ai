@@ -1,17 +1,21 @@
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { makeApp } from '../lib/app.js';
+import { AppError } from '../lib/security.js';
 import { makeStore } from '../lib/store.js';
 import { matchingPrices } from '../lib/knowledge.js';
 import { priceRows, fictionalReply } from '../test/fixtures.js';
 
-export const names=['Joshua','Anthony','Mayra','Jeff'];
+export const names=['AdminOne','AdminTwo','AdminThree','AdminFour'];
 export const account='10000000-0000-4000-8000-000000000000';
 export const leaders=Object.fromEntries(names.map((name,i)=>[name,'20000000-0000-4000-8000-00000000000'+(i+1)]));
+export const newStaff='20000000-0000-4000-8000-000000000005';
+export const blockedStaff='20000000-0000-4000-8000-000000000006';
+const activeStaff=new Set([...Object.values(leaders),newStaff,blockedStaff]);
 export const jobs=['30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002'];
 export const launchSecret='fictional-launch-secret-not-used-in-production-2026';
 
-export async function fictionalRuntime() {
+export async function fictionalRuntime({demo=true}={}) {
   const db=new PGlite();
   await db.exec(await readFile(new URL('../lib/schema.sql',import.meta.url),'utf8'));
   const store=makeStore(async (query,params)=>(await db.query(query,params)).rows,'17'.repeat(32));
@@ -19,7 +23,12 @@ export async function fictionalRuntime() {
   const env={SM8_ACCOUNT_UUID:account,LEADERSHIP_JSON:JSON.stringify(leaders),LAUNCH_SECRET:launchSecret};
   const diary=[];
   const adapter={
+    async requireActiveStaff(s) {
+      if (!activeStaff.has(s.staff)) throw new AppError(403,'This ServiceM8 staff membership is no longer active.');
+    },
     async job(s) {
+      await this.requireActiveStaff(s);
+      if (s.staff===blockedStaff) throw new AppError(403,'ServiceM8 data is unavailable or access was denied.');
       return s.job===jobs[0]
         ? {number:'1042',title:'Replace exterior light fixtures',status:'Work Order',job_name:'Exterior fixture replacement'}
         : {number:'1043',title:'Inspect workshop lighting',status:'Quote',job_name:'Workshop lighting inspection'};
@@ -59,5 +68,5 @@ export async function fictionalRuntime() {
       return {content,usage:{input_tokens:400,output_tokens:100}};
     },
   };
-  return {app:makeApp({store,service:adapter,knowledge,ai,env,demo:true}),store,db,diary};
+  return {app:makeApp({store,service:adapter,knowledge,ai,env,demo}),store,db,diary};
 }

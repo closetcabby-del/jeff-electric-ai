@@ -1,16 +1,16 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { account, fictionalRuntime, jobs, launchSecret, leaders } from './fictional.js';
+import { account, fictionalRuntime, jobs, launchSecret, leaders, newStaff, blockedStaff } from './fictional.js';
 
-export async function startDemo(port=0) {
-  const runtime=await fictionalRuntime();
+export async function startDemo(port=0,options) {
+  const runtime=await fictionalRuntime(options);
   const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/app.css',['app.css','text/css']]]);
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if (url.pathname==='/api/app') return runtime.app(req,res);
     if (url.pathname==='/demo') {
-      const staff=leaders[url.searchParams.get('as') ?? 'Joshua'];
+      const staff={...leaders,NewEmployee:newStaff,RestrictedEmployee:blockedStaff}[url.searchParams.get('as') ?? 'AdminOne'];
       const job=url.searchParams.get('job')==='company'?'':jobs[url.searchParams.get('job')==='2'?1:0];
       if (!staff) {res.writeHead(403).end();return;}
       const ticket=await runtime.store.ticket({account,staff,job,oauth:'test-oauth'});
