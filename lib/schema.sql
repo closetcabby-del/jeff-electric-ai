@@ -33,3 +33,10 @@ CREATE TABLE IF NOT EXISTS actions (
   state text NOT NULL, expires timestamptz NOT NULL, receipt text,
   fingerprint text NOT NULL, UNIQUE(account,job,fingerprint)
 );
+CREATE TABLE IF NOT EXISTS price_book_catalog (
+  account text PRIMARY KEY REFERENCES settings(account),
+  drive_file_id text NOT NULL,
+  source_modified timestamptz NOT NULL,
+  checked_at timestamptz NOT NULL,
+  published_rows jsonb NOT NULL CHECK (jsonb_typeof(published_rows) = 'array' AND jsonb_array_length(published_rows) BETWEEN 1 AND 2000)
+);

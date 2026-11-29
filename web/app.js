@@ -74,7 +74,7 @@ function viewMessage(item,index,last) {
     if (item.citations?.length) {
       const sources=node('ul',null,'citations');
       for (const source of item.citations) {
-        if (!/^https:\/\/(?:docs\.google\.com\/document\/d\/[\w-]+\/edit|drive\.google\.com\/file\/d\/[\w-]+\/view)$/.test(source.url)) continue;
+        if (!/^https:\/\/(?:docs\.google\.com\/document\/d\/[\w-]+\/edit|docs\.google\.com\/spreadsheets\/d\/[\w-]+|drive\.google\.com\/file\/d\/[\w-]+\/view)$/.test(source.url)) continue;
         const entry=node('li');
         const link=node('a',source.label);
         Object.assign(link,{href:source.url,target:'_blank',rel:'noopener noreferrer'});
@@ -294,6 +294,7 @@ async function showSettings() {
       node('p',data.writeApproved?'Diary write approval configured':'Diary writes awaiting release approval'),
       node('h3','Company knowledge'),
       node('p',data.knowledge.priceBook?'Master price book configured':'Master price book setup pending'));
+    if (data.knowledge.priceBookCheckedAt) panel.append(node('p','Published prices last checked '+new Date(data.knowledge.priceBookCheckedAt).toLocaleString()));
     if (data.knowledge.documents?.length) panel.append(node('p',data.knowledge.documents.join(', ')));
     panel.append(node('h3','AI usage this month'),
       node('p',data.usage.requests+' requests · '+data.usage.input_tokens+' input tokens · '+data.usage.output_tokens+' output tokens · $'+(Number(data.usage.micros)/1e6).toFixed(4)+' estimated or reserved'),

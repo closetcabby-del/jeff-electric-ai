@@ -34,6 +34,8 @@ Run the preflight from an authorized cloud shell with the staging values injecte
 
 For the Excel format, confirm the authoritative workbook and set `PRICE_SOURCE_FORMAT=published-workbook`, its Drive ID in `PRICE_SHEET_ID`, and the release currency in `PRICE_BOOK_CURRENCY`. The adapter validates the Price Book headers, reads its Published price cells and excludes Custom Quote lines. Internal costs, prior prices and subcontractor pay are excluded.
 
+The production installation can also read a private copy of the published rows through the application database role. Grant that role only SELECT on `price_book_catalog`. A trusted sync reads the approved Drive workbook, then runs `node scripts/import-price-book.js FILE ACCOUNT_UUID DRIVE_FILE_ID MODIFIED_ISO CURRENCY` and executes the resulting statement as its import identity. An unchanged Drive revision may refresh only `checked_at` after confirming the same file ID and modification timestamp. Each import is atomic and rejects older revisions. Settings displays the last successful check. If checks stop for 72 hours, the assistant holds pricing until the source can be verified again.
+
 For the Google Sheet format, the configured range must include one header row with these columns in this order. Use no more than 2,000 data rows.
 
 ```text
