@@ -29,9 +29,13 @@ test('desktop chat, quote table, settings, confirmation and history',async()=>{
   await page.getByRole('button',{name:'Copied',exact:true}).waitFor();
   assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Draft quote/);
   await page.getByRole('button',{name:'Settings'}).click();
+  const cap=page.getByLabel('Monthly app limit (USD, optional)');
+  await cap.fill('');
   await page.getByLabel('Read-only mode').uncheck();
   await page.getByRole('button',{name:'Save settings'}).click();
   await page.getByText('Settings saved.',{exact:true}).waitFor();
+  assert.equal(await cap.inputValue(),'');
+  assert.equal(await cap.getAttribute('placeholder'),'No app limit');
   await page.getByRole('button',{name:'Back to chat'}).click();
   await page.getByRole('button',{name:'Save to job diary'}).click();
   await page.getByRole('dialog').getByText(/Simulate saving to job 1042/).waitFor();

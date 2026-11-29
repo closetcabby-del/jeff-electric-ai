@@ -263,12 +263,14 @@ async function showSettings() {
       return field;
     };
     const toggle=checked=>Object.assign(node('input'),{type:'checkbox',checked});
-    const budget=number(data.settings.budget/1000000,0,100,.01);
+    const budget=number(data.settings.budget===null?'':data.settings.budget/1000000,0,100,.01);
+    budget.required=false;
+    budget.placeholder='No app limit';
     const retention=number(data.settings.retention,1,90,1);
     const readonly=toggle(data.settings.readonly);
     const disabled=toggle(data.settings.disabled);
     field('AI model',select);
-    field('Monthly AI spending limit (USD)',budget);
+    field('Monthly app limit (USD, optional)',budget);
     field('Conversation retention (days)',retention);
     field('Read-only mode',readonly);
     field('Emergency disable',disabled);
@@ -278,7 +280,7 @@ async function showSettings() {
       const submit=form.querySelector('button');
       submit.disabled=true;
       try {
-        await api('saveSettings',{model:select.value,budget:Math.round(budget.valueAsNumber*1000000),retention:retention.valueAsNumber,readonly:readonly.checked,disabled:disabled.checked});
+        await api('saveSettings',{model:select.value,budget:budget.value===''?null:Math.round(budget.valueAsNumber*1000000),retention:retention.valueAsNumber,readonly:readonly.checked,disabled:disabled.checked});
         await bootstrap();
         await showSettings();
         panelMessage('Settings saved.');

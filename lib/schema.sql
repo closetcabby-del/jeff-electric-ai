@@ -13,10 +13,12 @@ CREATE TABLE IF NOT EXISTS audit (
   job text NOT NULL, event text NOT NULL, ref text, at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS settings (
-  account text PRIMARY KEY, model text NOT NULL, budget integer NOT NULL CHECK (budget >= 0),
+  account text PRIMARY KEY, model text NOT NULL, budget integer CHECK (budget >= 0),
   readonly boolean NOT NULL DEFAULT true, disabled boolean NOT NULL DEFAULT false,
   retention integer NOT NULL DEFAULT 30 CHECK (retention BETWEEN 1 AND 90)
 );
+-- Existing installations used zero to pause chat. NULL delegates the limit to OpenAI.
+ALTER TABLE settings ALTER COLUMN budget DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS usage (
   account text NOT NULL, period date NOT NULL, micros bigint NOT NULL, requests integer NOT NULL,
   input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0,

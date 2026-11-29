@@ -188,3 +188,28 @@ test('chat and diary follow approved production settings and settings report the
   assert.equal((await request('propose',target,ordinary.token)).status,403);
   assert.equal(diaryWrites.length,1);
 });
+
+test('removing the monthly app limit permits concurrent staff chat beyond the old cap and records usage',async()=>{
+  handle=fixture({permissionValidated:true});
+  const admin=await signIn(administrator);
+  const ordinary=await signIn(newStaff);
+  const {settings}=await (await request('settings',{},admin.token)).json();
+  const capped={...settings,budget:1,readonly:true,disabled:false};
+  assert.equal((await request('saveSettings',capped,admin.token)).status,200);
+  assert.equal((await request('chat',{question:'What is the job status?'},ordinary.token)).status,429);
+  assert.equal((await request('saveSettings',{...capped,budget:null},admin.token)).status,200);
+  assert.equal((await (await request('settings',{},admin.token)).json()).settings.budget,null);
+  const bootstrap=await (await request('bootstrap',{},ordinary.token)).json();
+  assert.equal(bootstrap.chatEnabled,true);
+  assert.equal(bootstrap.diaryEnabled,false);
+  const before=await store.usage(account);
+  const replies=await Promise.all([ordinary.token,admin.token].map(token=>request('chat',{question:'What is the job status?'},token)));
+  for (const reply of replies) {
+    assert.equal(reply.status,200);
+    assert.match(await reply.text(),/Fictional response/);
+  }
+  const after=await store.usage(account);
+  assert.equal(Number(after.requests)-Number(before.requests),2);
+  assert.equal(Number(after.input_tokens)-Number(before.input_tokens),40);
+  assert.equal(Number(after.output_tokens)-Number(before.output_tokens),10);
+});
