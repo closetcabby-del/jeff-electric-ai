@@ -159,3 +159,17 @@ test('a private workbook copy supplies the base fan price and a separate conditi
     assert.deepEqual((await unavailable.read(text,wants)).prices,[]);
   }
 });
+
+test('published quote terms are rendered from the book and preserve non-monetary dimensions',async()=>{
+  const {route}=await import('../lib/ai.js');
+  const output='Remote setup and disposal are included.\n- Is haul-away required for the one 52-inch fan?\n- Can the existing box be verified?';
+  const body=[{type:'response.output_text.delta',delta:output},{type:'response.completed',response:{usage:{input_tokens:40,output_tokens:15}}}]
+    .map(event=>'data: '+JSON.stringify(event)+'\n\n').join('');
+  const ai=makeAI(async()=>new Response(body),{OPENAI_API_KEY:'fixture-only'});
+  const source={entries:[{name:'Fan replacement',unit:'Stand-alone',scope:'Install a supplied fan on an existing fan-rated box.',exclusions:'Controls are additional.'}]};
+  const {content}=await ai.stream({model:'gpt-4.1-mini',question:'Draft an estimate',history:[],context:{sources:{'Google Drive master price book':source},missing:[],images:[]},wants:route('Draft an estimate'),emit(){}});
+  assert.match(content,/Install a supplied fan/);
+  assert.match(content,/Controls are additional/);
+  assert.match(content,/one 52-inch fan\?/);
+  assert.doesNotMatch(content,/disposal are included|use verified price below/);
+});
