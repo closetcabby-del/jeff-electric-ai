@@ -2,9 +2,22 @@
 
 ## GitHub and cloud environments
 
-Use the `jeff-electric-ai` GitHub repository for source control. Keep account identifiers, internal source links, credentials and real records in private configuration. GitHub Actions builds the app, checks the official Addon Kit bundle and exercises the fictional suite. Use separate staging and production Vercel projects and databases. Keep Vercel auto-deploy disabled for production until the release is approved. The Vercel app shell may be reachable for embedding. Its API and all company data require an authenticated ServiceM8 launch. Do not publish the add-on or expose the fictional demo on a public URL.
+Use the `jeff-electric-ai` GitHub repository for source control. Keep account identifiers, internal source links, credentials and real records in private configuration. GitHub Actions builds the app, checks the official Addon Kit bundle and exercises the fictional suite. Staging uses Vercel Preview. Production can run on a dedicated Neon project. The app shell is reachable for embedding. Its API and all company data require an authenticated ServiceM8 launch. Keep the ServiceM8 add-on private.
 
 The browser embedding policy permits approved ServiceM8 HTTPS ancestors. Confirm the actual ancestor and sandbox behavior on desktop and on iPhone before going live. The manifest currently uses the vendor's sample public action icon because the manifest requires a reachable image URL. The assistant itself uses the Jeff Electric AI yellow sparkle. Replace the manifest icon with a company-approved public icon asset during release, if available.
+
+## Production on Neon Functions
+
+The Node.js 24 entry point serves the existing UI and API at a single HTTPS origin. Build and test the deployment module with `npm ci` and `npm test`. Upload only `dist/neon/index.mjs` as the root entry. The CLI command below expects an authenticated session and explicit project and branch IDs from private deployment configuration.
+
+```sh
+neon functions deploy jeffelectricai --src dist/neon/index.mjs --no-bundle \
+  --project-id "$NEON_PROJECT_ID" --branch "$NEON_BRANCH_ID" --wait
+```
+
+Override both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` with connection strings for `jeff_ai_app` in the function's secret configuration. The API refuses the default database owner. Verify a database round trip using this login. Configure the four leadership identities, ServiceM8 account UUID, encryption key and paired launch secret in the corresponding private environments. The zero-dollar AI budget and diary write restrictions apply in production. An unauthenticated launch must fail even after the API is configured.
+
+Use the returned invocation origin for `APP_ORIGIN` on the activated ServiceM8 add-on. Verify the company menu and a fictional job action in the live account. Schedule the existing authenticated purge endpoint on this host to enforce retention and expiration. [Neon deployment](https://neon.com/docs/compute/functions/deploy) · [Function environment variables](https://neon.com/docs/compute/functions/environment-variables)
 
 ## Configure an isolated staging account
 
