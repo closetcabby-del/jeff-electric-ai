@@ -264,7 +264,6 @@ async function showSettings() {
     };
     const toggle=checked=>Object.assign(node('input'),{type:'checkbox',checked});
     const budget=number(data.settings.budget/1000000,0,100,.01);
-    budget.disabled=data.spendingLocked;
     const retention=number(data.settings.retention,1,90,1);
     const readonly=toggle(data.settings.readonly);
     const disabled=toggle(data.settings.disabled);
@@ -289,7 +288,7 @@ async function showSettings() {
     panel.append(form,node('h3','Organization administrators'),node('p',data.administrators.join(', ')),
       node('h3','Integrations'),
       node('p',data.demo?'Fictional testing environment':data.servicePermissionValidated?'ServiceM8 permission review recorded':'ServiceM8 permission review pending'),
-      node('p',data.spendingLocked?'Paid AI is disabled':data.openai?'OpenAI configured':'OpenAI setup pending'),
+      node('p',data.openai?'OpenAI configured':'OpenAI setup pending'),
       node('p',data.writeApproved?'Diary write approval configured':'Diary writes awaiting release approval'),
       node('h3','Company knowledge'),
       node('p',data.knowledge.priceBook?'Master price book configured':'Master price book setup pending'));
@@ -323,7 +322,7 @@ async function bootstrap() {
     if (chatEnabled) showActions();
     render();
     loaded=true;
-    error(chatEnabled?'':'AI chat is disabled. You can view available job details and your conversation history.');
+    error(chatEnabled?'':'AI chat is disabled. '+data.chatDisabledReason+' You can view available job details and your conversation history.');
   } catch (failure) {
     job=undefined;
     chatEnabled=false;

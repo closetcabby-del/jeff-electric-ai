@@ -19,7 +19,7 @@ export async function fictionalRuntime({demo=true}={}) {
   const db=new PGlite();
   await db.exec(await readFile(new URL('../lib/schema.sql',import.meta.url),'utf8'));
   const store=makeStore(async (query,params)=>(await db.query(query,params)).rows,'17'.repeat(32));
-  await store.saveSettings(account,{model:'gpt-4.1-mini',budget:1_000_000,readonly:true,disabled:false,retention:30});
+  await store.saveSettings(account,{model:'gpt-4.1-mini',budget:demo?1_000_000:0,readonly:true,disabled:false,retention:30});
   const env={SM8_ACCOUNT_UUID:account,LEADERSHIP_JSON:JSON.stringify(leaders),LAUNCH_SECRET:launchSecret};
   const diary=[];
   const adapter={
