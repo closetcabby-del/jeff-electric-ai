@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { createFetchHandler } from '../neon/http.js';
 import production from '../dist/neon/index.mjs';
 
 const origin = 'https://fictional.example';
 
-test('the deployable artifact serves only the app shell and its two assets', async () => {
+test('the deployable artifact serves the app shell and bundled brand icon', async () => {
   for (const [path, mime] of [['/', 'text/html'], ['/app.js', 'text/javascript'], ['/app.css', 'text/css']]) {
     const result = await production.fetch(new Request(origin + path));
     assert.equal(result.status, 200);
@@ -15,6 +16,12 @@ test('the deployable artifact serves only the app shell and its two assets', asy
     assert.match(result.headers.get('cache-control'), /no-store/);
     assert.ok((await result.text()).length > 100);
   }
+  const page = await production.fetch(new Request(origin + '/'));
+  assert.match(await page.text(), /rel="icon"[^>]+href="\/favicon\.png"/);
+  const icon = await production.fetch(new Request(origin + '/favicon.png'));
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await icon.arrayBuffer()), await readFile(new URL('../public/favicon.png', import.meta.url)));
   assert.equal(await (await production.fetch(new Request(origin + '/', { method: 'HEAD' }))).text(), '');
   assert.equal((await production.fetch(new Request(origin + '/', { method: 'POST' }))).status, 405);
   assert.equal((await production.fetch(new Request(origin + '/lib/schema.sql'))).status, 404);

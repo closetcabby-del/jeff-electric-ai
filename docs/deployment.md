@@ -4,7 +4,7 @@
 
 Use the `jeff-electric-ai` GitHub repository for source control. Keep account identifiers, internal source links, credentials and real records in private configuration. GitHub Actions builds the app, checks the official Addon Kit bundle and exercises the fictional suite. Staging uses Vercel Preview. Production can run on a dedicated Neon project. The app shell is reachable for embedding. Its API and all company data require an authenticated ServiceM8 launch. Keep the ServiceM8 add-on private.
 
-The browser embedding policy permits approved ServiceM8 HTTPS ancestors. Confirm the actual ancestor and sandbox behavior on desktop and on iPhone before going live. The manifest currently uses the vendor's sample public action icon because the manifest requires a reachable image URL. The assistant itself uses the Jeff Electric AI yellow sparkle. Replace the manifest icon with a company-approved public icon asset during release, if available.
+The browser embedding policy permits approved ServiceM8 HTTPS ancestors. Confirm the actual ancestor and sandbox behavior on desktop and on iPhone before going live. The manifest uses the existing Jeff Electric 512-pixel brand icon pinned to a public asset revision. The browser icon serves the same PNG from the application origin.
 
 ## Production on Neon Functions
 

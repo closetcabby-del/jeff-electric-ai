@@ -5,7 +5,7 @@ import { account, fictionalRuntime, jobs, launchSecret, leaders, newStaff, block
 
 export async function startDemo(port=0,options) {
   const runtime=await fictionalRuntime(options);
-  const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/app.css',['app.css','text/css']]]);
+  const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/app.css',['app.css','text/css']],['/favicon.png',['favicon.png','image/png']]]);
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if (url.pathname==='/api/app') return runtime.app(req,res);
