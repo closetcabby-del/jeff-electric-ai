@@ -9,8 +9,8 @@
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
     "mammoth": "1.13.0",
-    "pdf-parse": "2.4.5",
-    "read-excel-file": "9.3.20"
+    "read-excel-file": "9.3.20",
+    "unpdf": "2.2.3"
   },
   "name": "jeff-electric-ai",
   "version": "0.1.0",
@@ -21,9 +21,11 @@
   },
   "scripts": {
     "build": "node scripts/build.js",
+    "build:neon": "node scripts/build-neon.js",
     "demo": "npm run build && node scripts/demo.js",
-    "test": "npm run build && node --test test/*.test.js",
+    "test": "npm run build:neon && node --test test/*.test.js test/neon.spec.js",
     "test:browser": "npm run build && node --test test/browser.spec.js",
+    "test:neon": "npm run build:neon && node --test test/neon.spec.js",
     "addon:check": "addon-kit deploy --dry-run",
     "staging:preflight": "node scripts/preflight.js"
   }

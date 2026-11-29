@@ -7,3 +7,4 @@ public/app.css
 .sm8/
 *.log
 test-output/
+dist/
