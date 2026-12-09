@@ -10,9 +10,10 @@ const entries=[
 ];
 const plan={
   dependsOn:'It depends on whether there is already a fan in that spot.',
-  options:[{sku:'8',when:'An existing fan is being replaced.'},{sku:'52',when:'A new fan goes in a spot with an accessible wiring route up to 10 feet.'}],
-  recommendedSku:'8',
+  options:[{skus:['8'],when:'An existing fan is being replaced.'},{skus:['52'],when:'A new fan goes in a spot with an accessible wiring route up to 10 feet.'}],
+  recommendedIndex:0,
   assumptions:'The existing wiring and fan-rated box are usable.',
+  changesIf:'New wiring would change this recommendation.',
   question:'Is there already a fan in that spot?',
 };
 
@@ -27,9 +28,9 @@ test('the estimate shows verified alternatives, their range and one assumed fixe
 });
 
 test('unknown candidates and invented prices are rejected, and an unsupported recommendation is withheld',()=>{
-  assert.equal(renderEstimate({...plan,options:[{sku:'NOPE',when:'Any job.'}]},entries),'');
-  assert.equal(renderEstimate({...plan,options:[{sku:'8',when:'The real amount is $1.'}]},entries),'');
-  for (const altered of [{recommendedSku:'NOPE'},{assumptions:''},{assumptions:'Assume a $1 price.'}]) {
+  assert.equal(renderEstimate({...plan,options:[{skus:['NOPE'],when:'Any job.'}]},entries),'');
+  assert.equal(renderEstimate({...plan,options:[{skus:['8'],when:'The real amount is $1.'}]},entries),'');
+  for (const altered of [{recommendedIndex:3},{assumptions:''},{assumptions:'Assume a $1 price.'}]) {
     assert.doesNotMatch(renderEstimate({...plan,...altered},entries),/Fixed draft estimate/);
   }
   assert.equal(renderEstimate({...plan,options:[plan.options[0],plan.options[0]]},entries),'');
@@ -58,4 +59,15 @@ test('Sol chooses a structured scope and SKU without receiving monetary amounts'
   assert.equal(input.text.format.type,'json_schema');
   assert.equal(input.reasoning.effort,'low');
   assert.equal(JSON.parse(input.input).catalog.every(row=>!('amount' in row)&&!('currency' in row)),true);
+});
+
+test('distinct approved services can be combined into one draft without double-counting',()=>{
+  const circuit={sku:'77',name:'Dedicated circuit',unit:'Stand-alone',currency:'USD',amount:'320.25'};
+  const combined={...plan,options:[{skus:['8','77'],when:'Replace the existing fan and install a separate dedicated circuit.'}]};
+  const draft=renderEstimate(combined,[...entries,circuit]);
+  assert.match(draft,/Fixed draft estimate — \$505.25/);
+  assert.match(draft,/Ceiling fan replacement \(item 8\) \+ Dedicated circuit \(item 77\)/);
+  assert.doesNotMatch(draft,/Estimated range/);
+  assert.equal(renderEstimate({...combined,options:[{skus:['8','8'],when:'Overlapping work.'}]},entries),'');
+  assert.doesNotMatch(renderEstimate({...plan,options:[],recommendedIndex:-1},[]),/\$|Fixed draft/);
 });
