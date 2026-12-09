@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeAI } from '../lib/ai.js';
-import { matchingPrices } from '../lib/knowledge.js';
+import { charge, makeAI } from '../lib/ai.js';
+import { commonPriceRequest, matchingPrices } from '../lib/knowledge.js';
 import { makeService } from '../lib/servicem8.js';
+import { modelReservation, models, solModel } from '../lib/store.js';
 
 test('Responses wire format and image inputs with a simulated provider stream',async()=>{
   let called;
@@ -21,12 +22,17 @@ test('Responses wire format and image inputs with a simulated provider stream',a
   },{OPENAI_API_KEY:'fixture-only'});
   const deltas=[];
   const image='data:image/png;base64,fixture';
-  const result=await ai.stream({model:'gpt-4.1-mini',question:'Look at the light.',history:[],wants:{photos:true},
+  const result=await ai.stream({model:solModel,question:'Look at the light.',history:[],wants:{photos:true},
     context:{sources:{},missing:[],images:[image]},emit:(type,value)=>deltas.push([type,value.text])});
   assert.equal(called.url,'https://api.openai.com/v1/responses');
   assert.equal(called.headers.authorization,'Bearer fixture-only');
   assert.equal(called.body.store,false);
   assert.equal(called.body.stream,true);
+  assert.equal(called.body.model,'gpt-6.2-sol');
+  assert.deepEqual(called.body.reasoning,{effort:'low'});
+  assert.equal(models[0],solModel);
+  assert.equal(charge(solModel,{input_tokens:20,output_tokens:4}).actual,80);
+  assert.equal(charge(solModel).actual,modelReservation(solModel));
   assert.deepEqual(called.body.input[0].content[2],{type:'input_image',image_url:image,detail:'low'});
   assert.deepEqual(result.usage,{input_tokens:20,output_tokens:4});
   assert.deepEqual(deltas,[['delta','Visible fixture.']]);
@@ -197,4 +203,22 @@ test('an unmatched quick estimate asks at most one question',async()=>{
   const ai=makeAI(async()=>new Response(body),{OPENAI_API_KEY:'fixture-only'});
   const {content}=await ai.stream({model:'gpt-4.1-mini',question:'Draft an estimate',history:[],context:{sources:{},missing:[],images:[]},wants:route('Draft an estimate'),emit(){}});
   assert.equal(content,'Which fixture is being replaced?');
+});
+
+test('plain-English panel and fan questions clarify scope or select an exact published SKU',()=>{
+  assert.match(commonPriceRequest('How much is a panel uprade?').clarification,/100\/125, 150, or 200/);
+  assert.match(commonPriceRequest('How much is a 200 amp panel upgrade?').clarification,/same spot/);
+  assert.match(commonPriceRequest('How much is a fani nstall?').clarification,/already a ceiling fan/);
+  assert.deepEqual(commonPriceRequest('What does a 200 amp panel replacement cost?'),{sku:'18'});
+  assert.deepEqual(commonPriceRequest('200 amps, same location','How much is a panel upgrade?'),{sku:'18'});
+  assert.deepEqual(commonPriceRequest('Existing fan','How much to install a fan?'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('replace it','fan install'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('fan install').options,['8','52']);
+  assert.deepEqual(commonPriceRequest('panel upgrade').options,['16','17','18']);
+  assert.deepEqual(commonPriceRequest('How much to replace an existing ceiling fan?'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('Ceiling fan install at a new location, within 10 feet'),{sku:'52'});
+  assert.equal(commonPriceRequest('How much to install a bathroom exhaust fan?'),null);
+  assert.equal(commonPriceRequest('Price item 8 for a fan install'),null);
+  const rows=[[8,'Ceiling fan replacement — first','Stand-alone','USD','185.00','approved']];
+  assert.deepEqual(matchingPrices(rows,'Unknown SKU 999. Ceiling fan replacement.'),[]);
 });
