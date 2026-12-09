@@ -5,7 +5,7 @@ import { lightCount } from '../lib/knowledge.js';
 import { savedQuoteView } from '../lib/quotes.js';
 import { makeService } from '../lib/servicem8.js';
 import { nativeQuote } from '../lib/native-quote.js';
-import { fictionalRuntime,account,jobs,leaders } from '../scripts/fictional.js';
+import { fictionalRuntime,account,jobs,leaders,launchSecret } from '../scripts/fictional.js';
 
 test('lighting follow-ups use price verification and model-generated dollar amounts never stream through ordinary chat',async()=>{
   const followup='Add two new recessed can lights';
@@ -73,4 +73,38 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
   bill[0].price='390.00';
   await assert.rejects(create(),/different billing details/);
   await assert.rejects(nativeQuote('quoteReview',{...args,data,knowledge:{read:async()=>({prices:[{...base,amount:'400'},extra]})}}),/changed/);
+});
+
+test('a guided estimate exposes only the recommended scenario to native PDF review',async t=>{
+  const plan={
+    dependsOn:'A fan can go in an existing or new location.',
+    options:[{skus:['8'],when:'Replace an existing ceiling fan.'},{skus:['52'],when:'Install a fan in an eligible new spot.'}],
+    recommendedIndex:0,assumptions:'The existing wiring and fan-rated box are usable.',
+    changesIf:'A new box would change the scope.',question:'',
+  };
+  const runtime=await fictionalRuntime({planEstimate:async()=>({plan,usage:{input_tokens:50,output_tokens:50}})});
+  t.after(()=>runtime.db.close());
+  const request=async(op,data,token)=>{
+    const req=Object.assign((async function*(){})(),{
+      url:'/api/app?op='+op,method:'POST',body:data,
+      headers:{'content-type':'application/json',authorization:'Bearer '+token},
+    });
+    let body='';
+    const res={statusCode:200,setHeader(){},flushHeaders(){},write(chunk){body+=chunk;},end(chunk=''){body+=chunk;}};
+    await runtime.app(req,res);
+    assert.equal(res.statusCode,200,body);
+    return body;
+  };
+  const launch=JSON.parse(await request('launch',{account,staff:leaders.AdminOne,job:jobs[1],oauth:'fictional-access-token'},launchSecret));
+  const {token}=JSON.parse(await request('exchange',{ticket:launch.ticket},''));
+  const response=await request('chat',{question:'How much to install a fan? Give me options and a fixed draft.'},token);
+  const {conversation}=JSON.parse(response.trim().split('\n\n').at(-1).slice(6));
+  assert.match(conversation.messages[1].content,/Estimated range/);
+  const review=JSON.parse(await request('quoteReview',{id:conversation.id,message:1},token));
+  assert.deepEqual(review.choices.map(item=>item.sku),['8']);
+  assert.match(review.notice,/Confirm these assumptions/);
+  assert.deepEqual(review.existing,[]);
+  plan.recommendedIndex=-1;
+  const unselected=await request('chat',{question:'How much to install a fan?'},token);
+  assert.equal(JSON.parse(unselected.trim().split('\n\n').at(-1).slice(6)).conversation.messages[1].quoteItems,undefined);
 });

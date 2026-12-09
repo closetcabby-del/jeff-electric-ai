@@ -18,7 +18,8 @@ const plan={
 };
 
 test('the estimate shows verified alternatives, their range and one assumed fixed draft',()=>{
-  const draft=renderEstimate(plan,entries);
+  const {content:draft,quoteItems}=renderEstimate(plan,entries);
+  assert.deepEqual(quoteItems.map(item=>item.sku),['8']);
   assert.match(draft,/Option 1.*\$185/);
   assert.match(draft,/Option 2.*\$340/);
   assert.match(draft,/Estimated range.*\$185–\$340/);
@@ -28,12 +29,12 @@ test('the estimate shows verified alternatives, their range and one assumed fixe
 });
 
 test('unknown candidates and invented prices are rejected, and an unsupported recommendation is withheld',()=>{
-  assert.equal(renderEstimate({...plan,options:[{skus:['NOPE'],when:'Any job.'}]},entries),'');
-  assert.equal(renderEstimate({...plan,options:[{skus:['8'],when:'The real amount is $1.'}]},entries),'');
+  assert.equal(renderEstimate({...plan,options:[{skus:['NOPE'],when:'Any job.'}]},entries).content,'');
+  assert.equal(renderEstimate({...plan,options:[{skus:['8'],when:'The real amount is $1.'}]},entries).content,'');
   for (const altered of [{recommendedIndex:3},{assumptions:''},{assumptions:'Assume a $1 price.'}]) {
-    assert.doesNotMatch(renderEstimate({...plan,...altered},entries),/Fixed draft estimate/);
+    assert.doesNotMatch(renderEstimate({...plan,...altered},entries).content,/Fixed draft estimate/);
   }
-  assert.equal(renderEstimate({...plan,options:[plan.options[0],plan.options[0]]},entries),'');
+  assert.equal(renderEstimate({...plan,options:[plan.options[0],plan.options[0]]},entries).content,'');
 });
 
 test('estimate candidates omit duplicate, draft, and add-on prices',()=>{
@@ -64,10 +65,11 @@ test('Sol chooses a structured scope and SKU without receiving monetary amounts'
 test('distinct approved services can be combined into one draft without double-counting',()=>{
   const circuit={sku:'77',name:'Dedicated circuit',unit:'Stand-alone',currency:'USD',amount:'320.25'};
   const combined={...plan,options:[{skus:['8','77'],when:'Replace the existing fan and install a separate dedicated circuit.'}]};
-  const draft=renderEstimate(combined,[...entries,circuit]);
+  const {content:draft,quoteItems}=renderEstimate(combined,[...entries,circuit]);
+  assert.deepEqual(quoteItems.map(item=>item.sku),['8','77']);
   assert.match(draft,/Fixed draft estimate — \$505.25/);
   assert.match(draft,/Ceiling fan replacement \(item 8\) \+ Dedicated circuit \(item 77\)/);
   assert.doesNotMatch(draft,/Estimated range/);
-  assert.equal(renderEstimate({...combined,options:[{skus:['8','8'],when:'Overlapping work.'}]},entries),'');
-  assert.doesNotMatch(renderEstimate({...plan,options:[],recommendedIndex:-1},[]),/\$|Fixed draft/);
+  assert.equal(renderEstimate({...combined,options:[{skus:['8','8'],when:'Overlapping work.'}]},entries).content,'');
+  assert.doesNotMatch(renderEstimate({...plan,options:[],recommendedIndex:-1},[]).content,/\$|Fixed draft/);
 });

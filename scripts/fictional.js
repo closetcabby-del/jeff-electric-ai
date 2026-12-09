@@ -15,7 +15,7 @@ const activeStaff=new Set([...Object.values(leaders),newStaff,blockedStaff]);
 export const jobs=['30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002'];
 export const launchSecret='fictional-launch-secret-not-used-in-production-2026';
 
-export async function fictionalRuntime({demo=true}={}) {
+export async function fictionalRuntime({demo=true,planEstimate}={}) {
   const db=new PGlite();
   await db.exec(await readFile(new URL('../lib/schema.sql',import.meta.url),'utf8'));
   const store=makeStore(async (query,params)=>(await db.query(query,params)).rows,'17'.repeat(32));
@@ -55,14 +55,14 @@ export async function fictionalRuntime({demo=true}={}) {
   const knowledge={
     status:{configured:true,priceBook:true,documents:['Fictional readiness SOP','Fictional communications template']},
     async read(question,wants) {
-      const prices=wants.pricing?matchingPrices(priceRows,question):[];
+      const prices=wants.pricing?matchingPrices(priceRows,question,{candidates:wants.estimate}):[];
       const sources=wants.knowledge?{'Fictional readiness SOP':'Confirm access, stock and schedule before assigning the job.'}:{};
       if (prices.length) sources['Google Drive master price book']={reference:'Fictional master price book',entries:prices};
       return {sources,prices,missing:[]};
     },
   };
   const ai={
-    configured:true,
+    configured:true,planEstimate,
     async stream({question,context,wants,emit}) {
       if (/simulate provider failure/i.test(question)) throw new Error('fictional provider error');
       const content=fictionalReply(question,context,wants);
