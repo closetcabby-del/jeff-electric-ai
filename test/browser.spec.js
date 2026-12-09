@@ -75,6 +75,10 @@ test('iPhone-sized touch viewport, dark mode, quick actions and persistent compo
   await page.getByRole('button',{name:'Analyze job photos'}).click();
   await page.getByRole('button',{name:'Send message'}).click();
   await page.getByText('Fictional photo example').waitFor();
+  await page.getByRole('button',{name:'Generate a quote'}).click();
+  await page.getByRole('button',{name:'Send message'}).click();
+  await page.getByRole('table').getByText('USD 185').waitFor();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth),phone.viewport.width);
   await context.close();
 });
 
