@@ -86,3 +86,15 @@ test('estimates suppress questions that ask employees to look up catalog details
   assert.equal(renderEstimate(declined,[]).content,'The scope could vary.\n\nNew wiring would change this recommendation.');
   assert.match(renderEstimate({...declined,question:'Is there already a fan there?'},[]).content,/already a fan/);
 });
+
+test('three verified options show one recommendation and a range across all three',()=>{
+  const third={sku:'77',name:'Ceiling fan replacement with high-ceiling access',unit:'Stand-alone',currency:'USD',amount:'225.00'};
+  const options=[...plan.options,{skus:['77'],when:'Replace an existing fan with high-ceiling access.'}];
+  const result=renderEstimate({...plan,options,recommendedIndex:2},[...entries,third]);
+  assert.match(result.content,/Option 3 \(Recommended\) — \$225/);
+  assert.match(result.content,/Estimated range.*\$185–\$340/);
+  assert.match(result.content,/Fixed draft estimate — \$225/);
+  assert.deepEqual(result.quoteOptions.map(option=>option.recommended),[false,false,true]);
+  assert.deepEqual(result.quoteItems.map(item=>item.sku),['77']);
+  assert.equal(renderEstimate({...plan,options:[...options,options[0]]},[...entries,third]).content,'');
+});
