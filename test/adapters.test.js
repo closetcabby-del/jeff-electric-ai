@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeAI } from '../lib/ai.js';
+import { charge, makeAI } from '../lib/ai.js';
 import { commonPriceRequest, matchingPrices } from '../lib/knowledge.js';
 import { makeService } from '../lib/servicem8.js';
+import { modelReservation, models, solModel } from '../lib/store.js';
 
 test('Responses wire format and image inputs with a simulated provider stream',async()=>{
   let called;
@@ -21,12 +22,17 @@ test('Responses wire format and image inputs with a simulated provider stream',a
   },{OPENAI_API_KEY:'fixture-only'});
   const deltas=[];
   const image='data:image/png;base64,fixture';
-  const result=await ai.stream({model:'gpt-4.1-mini',question:'Look at the light.',history:[],wants:{photos:true},
+  const result=await ai.stream({model:solModel,question:'Look at the light.',history:[],wants:{photos:true},
     context:{sources:{},missing:[],images:[image]},emit:(type,value)=>deltas.push([type,value.text])});
   assert.equal(called.url,'https://api.openai.com/v1/responses');
   assert.equal(called.headers.authorization,'Bearer fixture-only');
   assert.equal(called.body.store,false);
   assert.equal(called.body.stream,true);
+  assert.equal(called.body.model,'gpt-6.2-sol');
+  assert.deepEqual(called.body.reasoning,{effort:'low'});
+  assert.equal(models[0],solModel);
+  assert.equal(charge(solModel,{input_tokens:20,output_tokens:4}).actual,80);
+  assert.equal(charge(solModel).actual,modelReservation(solModel));
   assert.deepEqual(called.body.input[0].content[2],{type:'input_image',image_url:image,detail:'low'});
   assert.deepEqual(result.usage,{input_tokens:20,output_tokens:4});
   assert.deepEqual(deltas,[['delta','Visible fixture.']]);
