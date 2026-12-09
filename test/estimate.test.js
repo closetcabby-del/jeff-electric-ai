@@ -55,10 +55,13 @@ test('Sol chooses a structured scope and SKU without receiving monetary amounts'
     return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(plan)}]}],
       usage:{input_tokens:120,output_tokens:32}});
   },{OPENAI_API_KEY:'fixture-only'});
-  const result=await ai.planEstimate({model:'gpt-6.2-sol',question:'How much to install a fan?',entries});
+  const result=await ai.planEstimate({model:'gpt-6.2-sol',question:'Not sure.',recentRequests:['How much to install a fan?'],jobScope:['Existing ceiling fan in the den'],entries});
   assert.deepEqual(result.plan,plan);
   assert.equal(input.text.format.type,'json_schema');
-  assert.equal(input.reasoning.effort,'low');
+  assert.equal(input.reasoning.effort,'medium');
+  assert.deepEqual(JSON.parse(input.input).jobScope,['Existing ceiling fan in the den']);
+  assert.deepEqual(JSON.parse(input.input).recentRequests,['How much to install a fan?']);
+  assert.match(input.instructions,/Never ask the employee to provide a SKU/);
   assert.equal(JSON.parse(input.input).catalog.every(row=>!('amount' in row)&&!('currency' in row)),true);
 });
 
@@ -72,4 +75,11 @@ test('distinct approved services can be combined into one draft without double-c
   assert.doesNotMatch(draft,/Estimated range/);
   assert.equal(renderEstimate({...combined,options:[{skus:['8','8'],when:'Overlapping work.'}]},entries).content,'');
   assert.doesNotMatch(renderEstimate({...plan,options:[],recommendedIndex:-1},[]).content,/\$|Fixed draft/);
+});
+
+test('estimates suppress questions that ask employees to look up catalog details',()=>{
+  const declined={...plan,options:[],recommendedIndex:-1,dependsOn:'The scope could vary.',
+    question:'What SKU should I use from the price book?'};
+  assert.equal(renderEstimate(declined,[]).content,'The scope could vary.\n\nNew wiring would change this recommendation.');
+  assert.match(renderEstimate({...declined,question:'Is there already a fan there?'},[]).content,/already a fan/);
 });
