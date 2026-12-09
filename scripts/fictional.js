@@ -40,8 +40,8 @@ export async function fictionalRuntime() {
   };
   const knowledge={
     status:{configured:true,priceBook:true,documents:['Fictional readiness SOP','Fictional communications template']},
-    async read(question,wants) {
-      const prices=wants.pricing?matchingPrices(priceRows,question):[];
+    async read(question,wants,hint) {
+      const prices=wants.pricing?matchingPrices(priceRows,question,hint):[];
       const sources=wants.knowledge?{'Fictional readiness SOP':'Confirm access, stock and schedule before assigning the job.'}:{};
       if (prices.length) sources['Google Drive master price book']={reference:'Fictional master price book',entries:prices};
       return {sources,prices,missing:[]};

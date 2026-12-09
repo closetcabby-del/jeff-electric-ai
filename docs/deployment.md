@@ -27,7 +27,7 @@ For the Google Sheet format, the configured range must include one header row wi
 sku | name | unit | currency | amount | status
 ```
 
-An eligible price has status `approved`, a three-letter currency and a nonnegative amount with up to two decimal places. Exact SKUs take precedence over name matching. Duplicate approved SKUs are rejected. The app displays a unit-price reference and leaves quantities and tax for review. `DRIVE_SOURCES_JSON` is an array of objects with a Drive file `id` and human-readable `label`. Sources can be native Docs, DOCX, text and text-based PDFs. Maximum file size is 2 MB. PDF extraction is limited to the first 30 pages. Only the configured files are fetched. Approve current SOPs, operating procedures and quote or reply templates before granting runtime access.
+An eligible price has status `approved`, a three-letter currency and a nonnegative amount with up to two decimal places. Exact SKUs take precedence over name matching. Duplicate SKUs and ambiguous name matches are rejected. Pricing replies are assembled from verified rows by the backend as drafts for Operations approval. Quantities and tax require review. Vercel runtime logs record a sanitized `price_book_lookup_failed` event with a reason code for configuration, authorization, missing file, workbook format, or transient availability failures. `DRIVE_SOURCES_JSON` is an array of objects with a Drive file `id` and human-readable `label`. Sources can be native Docs, DOCX, text and text-based PDFs. Maximum file size is 2 MB. PDF extraction is limited to the first 30 pages. Only the configured files are fetched. Approve current SOPs, operating procedures and quote or reply templates before granting runtime access.
 
 ## Release the diary action
 
