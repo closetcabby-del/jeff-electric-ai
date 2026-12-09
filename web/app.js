@@ -107,8 +107,31 @@ function viewMessage(item,index,last) {
         target.textContent='Copied';
       } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
     },'copy'));
-    if (nativeQuoteEnabled && item.quoteItems?.length) tools.append(button('Create ServiceM8 quote','secondary',()=>quoteReview(index),'quote'));
-    if (last && job && chatEnabled && !item.quoteItems && (item.quoteDetails || item.needsPriceReview)) tools.append(button('Check current prices','secondary',()=>send(true),'quote'));
+    if (nativeQuoteEnabled && item.quoteOptions?.length) {
+      const choices=node('fieldset',null,'quote-options');
+      choices.append(node('legend','Choose an estimate option'));
+      let selection;
+      const generate=button('Generate quote PDF','primary',()=>quoteReview(index,selection),'quote');
+      generate.hidden=true;
+      generate.disabled=true;
+      for (const option of item.quoteOptions) {
+        const radio=Object.assign(node('input'),{type:'radio',name:'quote-option-'+index,value:option.index});
+        const label=node('label');
+        const text='Option '+(option.index+1)+' · '+dollars(option.amount)+(option.recommended?' · Recommended':'');
+        label.append(radio,node('span',text+' — '+option.when));
+        choices.append(label);
+        radio.addEventListener('change',()=>{
+          if (!radio.checked) return;
+          selection=option.index;
+          generate.hidden=false;
+          generate.disabled=false;
+        });
+      }
+      tools.append(choices,generate);
+    } else if (nativeQuoteEnabled && item.quoteItems?.length) {
+      tools.append(button('Create ServiceM8 quote','secondary',()=>quoteReview(index),'quote'));
+    }
+    if (last && job && chatEnabled && !item.quoteItems && !item.quoteOptions?.length && (item.quoteDetails || item.needsPriceReview)) tools.append(button('Check current prices','secondary',()=>send(true),'quote'));
     if (last && chatEnabled) tools.append(button('Regenerate','message-tool',()=>send(true),'repeat'));
     if (job && diaryEnabled) tools.append(button('Save to job diary','message-tool',()=>saveDiary(index),'diary'));
     row.append(bubble,tools);
@@ -135,12 +158,15 @@ async function withBusy(task) {
   catch (failure) { error(failure.message); }
   finally { busy=false; sync(); }
 }
-async function quoteReview(message) {
+async function quoteReview(message,option) {
   return withBusy(async()=>{
     const id=current.id;
-    const review=await api('quoteReview',{id,message});
-    sectionTitle('Create ServiceM8 quote');
-    panel.append(node('p','Job #'+review.job+'. Select the items to include. ServiceM8 will save the quote to the job diary.'));
+    const review=await api('quoteReview',{id,message,option});
+    sectionTitle(option===undefined ? 'Create ServiceM8 quote' : 'Review quote PDF');
+    const guided=option!==undefined;
+    panel.append(node('p','Job #'+review.job+(guided
+      ? '. Confirm the selected option. ServiceM8 will save the PDF to the job diary.'
+      : '. Select the items to include. ServiceM8 will save the quote to the job diary.')));
     if (review.notice) panelMessage(review.notice);
     if (review.existing.length) {
       panel.append(node('h3','Already on the job'));
@@ -153,10 +179,15 @@ async function quoteReview(message) {
       label.append(selected,document.createTextNode(' '+item.name+' · '+dollars(item.amount)+(item.extra?' (optional)':'')));
       const quantity=Object.assign(node('input'),{type:'number',min:1,max:item.single?1:999,step:1,value:1,readOnly:item.single});
       quantity.setAttribute('aria-label','Quantity for '+item.name);
-      form.append(label,quantity);
+      if (guided) {
+        selected.checked=true;
+        form.append(node('p','1 × '+item.name+' · '+dollars(item.amount)));
+      } else {
+        form.append(label,quantity);
+      }
       return {item,selected,quantity};
     });
-    const submit=Object.assign(node('button','Create quote','primary'),{type:'submit'});
+    const submit=Object.assign(node('button',option===undefined ? 'Create quote' : 'Generate quote PDF','primary'),{type:'submit'});
     const feedback=node('p','','notice error');
     feedback.setAttribute('role','alert');
     feedback.hidden=true;
@@ -183,7 +214,7 @@ async function quoteReview(message) {
       return withBusy(async()=>{
         submit.disabled=true;
         try {
-          const result=await api('quoteCreate',{id,message,lines,reviewKey:review.reviewKey,confirmed:true,billingHandoff:true});
+          const result=await api('quoteCreate',{id,message,option,lines,reviewKey:review.reviewKey,confirmed:true,billingHandoff:true});
           sectionTitle('ServiceM8 quote');
           const finish=result.billingReady===true && result.created===false;
           panelMessage(finish?'Your billing items are saved. Open ServiceM8 to finish the quote.':
