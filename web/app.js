@@ -24,7 +24,7 @@ const scroll=byId('scroll');
 const panel=byId('panel');
 const dialog=byId('dialog');
 let token, current, selectedAction, busy=false, loaded=false, job, simulated=false, showPanel=false;
-let nativeQuoteEnabled=false;
+let nativeQuoteEnabled=false,nativeQuoteBlock;
 let canManage=false, chatEnabled=false, diaryEnabled=false;
 
 function error(message='') {
@@ -107,6 +107,11 @@ function viewMessage(item,index,last) {
         target.textContent='Copied';
       } catch { error('Clipboard access is unavailable. Select the response text to copy it.'); }
     },'copy'));
+    if (last && item.pricing && !nativeQuoteEnabled && nativeQuoteBlock) {
+      tools.append(node('p',nativeQuoteBlock,'quote-availability'));
+    } else if (last && item.pricing && nativeQuoteEnabled && !item.quoteOptions?.length && !item.quoteItems?.length) {
+      tools.append(node('p','A PDF needs a verified estimate option. Confirm the scope or ask for a specific price-book item.','quote-availability'));
+    }
     if (nativeQuoteEnabled && item.quoteOptions?.length) {
       const choices=node('fieldset',null,'quote-options');
       choices.append(node('legend','Choose an estimate option'));
@@ -434,6 +439,7 @@ async function bootstrap() {
     const data=await api('bootstrap');
     job=data.job;
     nativeQuoteEnabled=data.nativeQuoteEnabled;
+    nativeQuoteBlock=data.nativeQuoteBlock;
     simulated=data.demo;
     chatEnabled=data.chatEnabled;
     diaryEnabled=data.diaryEnabled;
