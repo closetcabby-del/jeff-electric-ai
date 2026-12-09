@@ -1,4 +1,6 @@
 export const priceRows=[
+  [8,'Ceiling fan replacement — first','Stand-alone','USD',185,'approved'],
+  [52,'Ceiling fan — new location up to 10 ft','Stand-alone','USD',340,'approved'],
   ['EX-110','Exterior fixture replacement','fixture','USD',185,'approved'],
   ['EX-115','Exterior LED fixture','each','USD',80,'draft'],
   ['IN-210','Interior fixture inspection','visit','USD',115,'approved'],

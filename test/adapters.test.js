@@ -201,11 +201,14 @@ test('an unmatched quick estimate asks at most one question',async()=>{
 
 test('plain-English panel and fan questions clarify scope or select an exact published SKU',()=>{
   assert.match(commonPriceRequest('How much is a panel uprade?').clarification,/100\/125, 150, or 200/);
-  assert.match(commonPriceRequest('How much is a 200 amp panel upgrade?').clarification,/same-location/);
-  assert.match(commonPriceRequest('How much is a fani nstall?').clarification,/existing fan/);
+  assert.match(commonPriceRequest('How much is a 200 amp panel upgrade?').clarification,/same spot/);
+  assert.match(commonPriceRequest('How much is a fani nstall?').clarification,/already a ceiling fan/);
   assert.deepEqual(commonPriceRequest('What does a 200 amp panel replacement cost?'),{sku:'18'});
   assert.deepEqual(commonPriceRequest('200 amps, same location','How much is a panel upgrade?'),{sku:'18'});
   assert.deepEqual(commonPriceRequest('Existing fan','How much to install a fan?'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('replace it','fan install'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('fan install').options,['8','52']);
+  assert.deepEqual(commonPriceRequest('panel upgrade').options,['16','17','18']);
   assert.deepEqual(commonPriceRequest('How much to replace an existing ceiling fan?'),{sku:'8'});
   assert.deepEqual(commonPriceRequest('Ceiling fan install at a new location, within 10 feet'),{sku:'52'});
   assert.equal(commonPriceRequest('How much to install a bathroom exhaust fan?'),null);

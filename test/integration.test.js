@@ -118,6 +118,22 @@ test('new staff can access their job while settings and denied job history stay 
   assert.equal((await request('history',{},blocked)).status,403);
 });
 
+test('new users can compare fan options and choose one in plain English',async()=>{
+  const token=await signIn(newStaff);
+  const guide=(await chat(token,'fan install')).at(-1).conversation;
+  const choices=guide.messages.at(-1);
+  assert.match(choices.content,/\$185/);
+  assert.match(choices.content,/\$340/);
+  assert.match(choices.content,/already a ceiling fan/);
+  assert.equal(choices.quoteItems,undefined);
+  const followup=(await chat(token,'new spot',undefined,guide.id)).at(-1).conversation;
+  assert.match(followup.messages.at(-1).content,/10 feet or less/);
+  assert.equal(followup.messages.at(-1).quoteItems,undefined);
+  const selected=(await chat(token,'within 10 feet',undefined,guide.id)).at(-1).conversation.messages.at(-1);
+  assert.deepEqual(selected.quoteItems.map(item=>item.sku),['52']);
+  assert.doesNotMatch(selected.content,/\$185/);
+});
+
 test('provider failure, spending cap, emergency disable and credential isolation',async()=>{
   const token=await signIn(leaders.AdminFour);
   const events=await chat(token,'Simulate provider failure');
