@@ -75,7 +75,7 @@ test('verified native quote saves a PDF once, excludes unselected extras and rej
   await assert.rejects(nativeQuote('quoteReview',{...args,data,knowledge:{read:async()=>({prices:[{...base,amount:'400'},extra]})}}),/changed/);
 });
 
-test('a guided estimate exposes only the recommended scenario to native PDF review',async t=>{
+test('the chosen guided estimate option controls the native PDF review and billing',async t=>{
   const plan={
     dependsOn:'A fan can go in an existing or new location.',
     options:[{skus:['8'],when:'Replace an existing ceiling fan.'},{skus:['52'],when:'Install a fan in an eligible new spot.'}],
@@ -84,7 +84,7 @@ test('a guided estimate exposes only the recommended scenario to native PDF revi
   };
   const runtime=await fictionalRuntime({planEstimate:async()=>({plan,usage:{input_tokens:50,output_tokens:50}})});
   t.after(()=>runtime.db.close());
-  const request=async(op,data,token)=>{
+  const request=async(op,data,token,status=200)=>{
     const req=Object.assign((async function*(){})(),{
       url:'/api/app?op='+op,method:'POST',body:data,
       headers:{'content-type':'application/json',authorization:'Bearer '+token},
@@ -92,7 +92,7 @@ test('a guided estimate exposes only the recommended scenario to native PDF revi
     let body='';
     const res={statusCode:200,setHeader(){},flushHeaders(){},write(chunk){body+=chunk;},end(chunk=''){body+=chunk;}};
     await runtime.app(req,res);
-    assert.equal(res.statusCode,200,body);
+    assert.equal(res.statusCode,status,body);
     return body;
   };
   const launch=JSON.parse(await request('launch',{account,staff:leaders.AdminOne,job:jobs[1],oauth:'fictional-access-token'},launchSecret));
@@ -100,10 +100,26 @@ test('a guided estimate exposes only the recommended scenario to native PDF revi
   const response=await request('chat',{question:'How much to install a fan? Give me options and a fixed draft.'},token);
   const {conversation}=JSON.parse(response.trim().split('\n\n').at(-1).slice(6));
   assert.match(conversation.messages[1].content,/Estimated range/);
-  const review=JSON.parse(await request('quoteReview',{id:conversation.id,message:1},token));
-  assert.deepEqual(review.choices.map(item=>item.sku),['8']);
-  assert.match(review.notice,/Confirm these assumptions/);
-  assert.deepEqual(review.existing,[]);
+  const target={id:conversation.id,message:1};
+  assert.deepEqual(conversation.messages[1].quoteOptions.map(item=>item.index),[0,1]);
+  await request('quoteReview',target,token,409);
+  await request('quoteReview',{...target,option:2},token,409);
+  const first=JSON.parse(await request('quoteReview',{...target,option:0},token));
+  const second=JSON.parse(await request('quoteReview',{...target,option:1},token));
+  assert.deepEqual(first.choices.map(item=>item.sku),['8']);
+  assert.match(first.notice,/Confirm these assumptions/);
+  assert.deepEqual(second.choices.map(item=>item.sku),['52']);
+  assert.deepEqual(second.existing,[]);
+  const creation={...target,option:1,confirmed:true,lines:[{sku:'52',quantity:1}],reviewKey:second.reviewKey};
+  await request('quoteCreate',{...creation,confirmed:false},token,400);
+  await request('quoteCreate',{...creation,lines:[{sku:'52',quantity:2}]},token,400);
+  await request('quoteCreate',{...creation,lines:[{sku:'8',quantity:1}]},token,400);
+  await request('quoteCreate',{...creation,reviewKey:first.reviewKey},token,409);
+  const created=JSON.parse(await request('quoteCreate',creation,token));
+  assert.equal(created.created,true);
+  const review=JSON.parse(await request('quoteReview',{...target,option:1},token));
+  assert.deepEqual(review.existing.map(item=>item.amount),[340]);
+  await request('quoteReview',{...target,option:0},token,409);
   plan.recommendedIndex=-1;
   const unselected=await request('chat',{question:'How much to install a fan?'},token);
   assert.equal(JSON.parse(unselected.trim().split('\n\n').at(-1).slice(6)).conversation.messages[1].quoteItems,undefined);

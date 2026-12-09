@@ -132,3 +132,30 @@ test('a quote job reviews current prices before creating a native document and l
   assert.match(await page.getByRole('link',{name:'Review and send in ServiceM8'}).getAttribute('href'),/openjob\//);
   await page.close();
 });
+
+test('the PDF action appears after choosing an estimate option on a phone viewport',async t=>{
+  const plan={
+    dependsOn:'The location changes the work.',
+    options:[{skus:['8'],when:'Replace an existing fan.'},{skus:['52'],when:'Install at a new spot.'}],
+    recommendedIndex:0,assumptions:'Existing wiring and box are usable.',changesIf:'New wiring changes the scope.',question:'',
+  };
+  const estimateDemo=await startDemo(0,{planEstimate:async()=>({plan,usage:{input_tokens:50,output_tokens:50}})});
+  t.after(()=>estimateDemo.close());
+  const {defaultBrowserType,...phone}=devices['iPhone 13'];
+  const context=await browser.newContext(phone);
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  await page.goto(estimateDemo.base+'/demo?job=2');
+  await page.locator('#question').fill('How much to install a fan? Show the options.');
+  await page.getByRole('button',{name:'Send message'}).click();
+  const alternative=page.getByRole('radio',{name:/Option 2/});
+  await alternative.waitFor();
+  const pdf=page.getByRole('button',{name:'Generate quote PDF',exact:true});
+  assert.equal(await pdf.isVisible(),false);
+  await alternative.check();
+  await pdf.click();
+  await page.getByRole('heading',{name:'Review quote PDF'}).waitFor();
+  await page.getByText(/Subtotal before tax: \$340/).waitFor();
+  await pdf.click();
+  await page.getByText('Your quote is in the job diary.',{exact:true}).waitFor();
+});
