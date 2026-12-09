@@ -27,6 +27,8 @@ test('Responses wire format and image inputs with a simulated provider stream',a
   assert.equal(called.url,'https://api.openai.com/v1/responses');
   assert.equal(called.headers.authorization,'Bearer fixture-only');
   assert.equal(called.body.store,false);
+  assert.match(called.body.instructions,/cocky, sarcastic coworker/);
+  assert.match(called.body.instructions,/safety, emergencies, translations, and customer-facing drafts/);
   assert.equal(called.body.stream,true);
   assert.equal(called.body.model,'gpt-6.2-sol');
   assert.deepEqual(called.body.reasoning,{effort:'low'});

@@ -62,6 +62,9 @@ test('Sol chooses a structured scope and SKU without receiving monetary amounts'
   assert.deepEqual(JSON.parse(input.input).jobScope,['Existing ceiling fan in the den']);
   assert.deepEqual(JSON.parse(input.input).recentRequests,['How much to install a fan?']);
   assert.match(input.instructions,/Never ask the employee to provide a SKU/);
+  assert.match(input.instructions,/cocky, sarcastic coworker/);
+  assert.match(input.instructions,/Keep jokes out of quote wording/);
+  assert.match(input.instructions,/put it in dependsOn, never in the scope/);
   assert.equal(JSON.parse(input.input).catalog.every(row=>!('amount' in row)&&!('currency' in row)),true);
 });
 
