@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeAI } from '../lib/ai.js';
-import { matchingPrices } from '../lib/knowledge.js';
+import { commonPriceRequest, matchingPrices } from '../lib/knowledge.js';
 import { makeService } from '../lib/servicem8.js';
 
 test('Responses wire format and image inputs with a simulated provider stream',async()=>{
@@ -197,4 +197,19 @@ test('an unmatched quick estimate asks at most one question',async()=>{
   const ai=makeAI(async()=>new Response(body),{OPENAI_API_KEY:'fixture-only'});
   const {content}=await ai.stream({model:'gpt-4.1-mini',question:'Draft an estimate',history:[],context:{sources:{},missing:[],images:[]},wants:route('Draft an estimate'),emit(){}});
   assert.equal(content,'Which fixture is being replaced?');
+});
+
+test('plain-English panel and fan questions clarify scope or select an exact published SKU',()=>{
+  assert.match(commonPriceRequest('How much is a panel uprade?').clarification,/100\/125, 150, or 200/);
+  assert.match(commonPriceRequest('How much is a 200 amp panel upgrade?').clarification,/same-location/);
+  assert.match(commonPriceRequest('How much is a fani nstall?').clarification,/existing fan/);
+  assert.deepEqual(commonPriceRequest('What does a 200 amp panel replacement cost?'),{sku:'18'});
+  assert.deepEqual(commonPriceRequest('200 amps, same location','How much is a panel upgrade?'),{sku:'18'});
+  assert.deepEqual(commonPriceRequest('Existing fan','How much to install a fan?'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('How much to replace an existing ceiling fan?'),{sku:'8'});
+  assert.deepEqual(commonPriceRequest('Ceiling fan install at a new location, within 10 feet'),{sku:'52'});
+  assert.equal(commonPriceRequest('How much to install a bathroom exhaust fan?'),null);
+  assert.equal(commonPriceRequest('Price item 8 for a fan install'),null);
+  const rows=[[8,'Ceiling fan replacement — first','Stand-alone','USD','185.00','approved']];
+  assert.deepEqual(matchingPrices(rows,'Unknown SKU 999. Ceiling fan replacement.'),[]);
 });
