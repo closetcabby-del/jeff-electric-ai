@@ -23,6 +23,7 @@ test('desktop chat, one-tap quote, settings, confirmation and history',async()=>
   await page.screenshot({path:'test-output/desktop.png'});
   await page.getByRole('button',{name:'Generate a quote'}).click();
   await page.getByText('$185 per fixture',{exact:true}).waitFor();
+  await page.getByText(/This job is in Work Order status/).waitFor();
   const details=page.locator('.quote-details');
   assert.equal(await details.getAttribute('open'),null);
   await details.getByText('Quote details',{exact:true}).click();
